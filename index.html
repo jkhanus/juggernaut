@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f9f9f7">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Juggernaut</title>
+<style>
+  :root{
+    --page:#f9f9f7; --surface:#ffffff; --surface-2:#fcfcfb;
+    --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+    --hairline:#e1e0d9; --baseline:#c3c2b7;
+    --accent:#2a78d6; --accent-soft:#e8f1fc;
+    --good:#0ca30c; --good-text:#006300; --warn:#c98500; --crit:#d03b3b;
+    --amrap:#eb6834; --amrap-soft:#fdeee6;
+    --radius:14px; --radius-sm:10px;
+    --shadow:0 1px 2px rgba(11,11,11,.05), 0 2px 8px rgba(11,11,11,.04);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    background:var(--page); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px; line-height:1.45;
+    padding-bottom:calc(76px + env(safe-area-inset-bottom));
+    min-height:100vh;
+  }
+  button{font-family:inherit; font-size:inherit; color:inherit; background:none; border:none; padding:0; cursor:pointer;}
+  input,select,textarea{font-family:inherit; font-size:16px; color:var(--ink);}
+  h1,h2,h3{margin:0; font-weight:650;}
+
+  .screen{display:none; max-width:520px; margin:0 auto; padding:18px 16px 24px;}
+  .screen.active{display:block;}
+  .topbar{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:14px;}
+  .topbar h1{font-size:22px; letter-spacing:-.01em;}
+  .topbar .sub{color:var(--muted); font-size:13px; font-weight:500;}
+
+  .card{background:var(--surface); border:1px solid var(--hairline); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px 14px; margin-bottom:14px;}
+  .card h2{font-size:15px; margin-bottom:10px;}
+  .card .card-note{color:var(--muted); font-size:13px;}
+
+  .pill{display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; background:var(--accent-soft); color:var(--accent);}
+  .pill.amrap{background:var(--amrap-soft); color:var(--amrap);}
+  .pill.deload{background:#eef7ee; color:var(--good-text);}
+  .pill.gray{background:#f0efec; color:var(--ink-2);}
+
+  nav{
+    position:fixed; bottom:0; left:0; right:0; z-index:50;
+    background:rgba(255,255,255,.94); backdrop-filter:blur(12px);
+    border-top:1px solid var(--hairline);
+    display:flex; justify-content:space-around;
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  nav button{flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0; color:var(--muted); font-size:11px; font-weight:600; border-radius:10px;}
+  nav button svg{width:24px; height:24px;}
+  nav button.active{color:var(--accent);}
+
+  .set-row{
+    display:flex; align-items:center; gap:12px;
+    padding:12px 10px; border-radius:var(--radius-sm);
+    border:1px solid var(--hairline); margin-bottom:8px;
+    background:var(--surface-2);
+    transition:background .15s,border-color .15s;
+  }
+  .set-row.done{background:#f2f9f2; border-color:#cfe8cf;}
+  .set-row .set-num{
+    width:34px; height:34px; border-radius:50%; flex:none;
+    display:flex; align-items:center; justify-content:center;
+    background:#f0efec; color:var(--ink-2); font-weight:700; font-size:14px;
+  }
+  .set-row.done .set-num{background:var(--good); color:#fff;}
+  .set-row .set-main{flex:1; min-width:0;}
+  .set-row .set-rx{font-weight:650; font-size:17px;}
+  .set-row .set-sub{color:var(--muted); font-size:13px;}
+  .set-row .set-actual{color:var(--good-text); font-size:13px; font-weight:600;}
+  .set-row .btn-log{
+    flex:none; padding:9px 14px; border-radius:10px; font-weight:650; font-size:14px;
+    background:var(--accent); color:#fff;
+  }
+  .set-row.done .btn-log{background:#f0efec; color:var(--ink-2); font-weight:600;}
+  .set-row.amrap-row{border-color:#f6c9ae;}
+
+  .lift-header{display:flex; align-items:baseline; justify-content:space-between; margin:4px 2px 10px;}
+  .lift-header h3{font-size:18px;}
+  .lift-header .base{color:var(--muted); font-size:13px;}
+
+  .btn{display:block; width:100%; text-align:center; padding:13px; border-radius:12px; font-weight:650; font-size:16px;}
+  .btn-primary{background:var(--accent); color:#fff;}
+  .btn-secondary{background:#f0efec; color:var(--ink);}
+  .btn-quiet{color:var(--accent); font-weight:600; font-size:14px; padding:8px;}
+  .btn-danger-quiet{color:var(--crit); font-weight:600; font-size:14px; padding:8px;}
+  .btn[disabled]{opacity:.45;}
+  .btn-row{display:flex; gap:10px;} .btn-row .btn{flex:1;}
+
+  #timerBar{
+    position:fixed; left:12px; right:12px; bottom:calc(74px + env(safe-area-inset-bottom));
+    z-index:60; display:none;
+    background:var(--ink); color:#fff; border-radius:16px;
+    padding:12px 16px; box-shadow:0 6px 24px rgba(11,11,11,.25);
+    align-items:center; gap:14px;
+  }
+  #timerBar.show{display:flex;}
+  #timerBar .t-count{font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; min-width:86px;}
+  #timerBar .t-label{flex:1; font-size:13px; color:#c3c2b7;}
+  #timerBar button{color:#fff; font-weight:650; font-size:14px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,.14);}
+  #timerBar.done-flash{animation:flash 1s ease infinite;}
+  @keyframes flash{0%,100%{background:var(--ink);}50%{background:var(--good-text);}}
+
+  .field{margin-bottom:12px;}
+  .field label{display:block; font-size:13px; font-weight:600; color:var(--ink-2); margin-bottom:5px;}
+  .field input,.field select,.field textarea{
+    width:100%; padding:11px 12px; border:1px solid var(--baseline); border-radius:10px;
+    background:#fff; outline:none;
+  }
+  .field input:focus,.field select:focus{border-color:var(--accent);}
+  .field .hint{font-size:12px; color:var(--muted); margin-top:4px;}
+  .grid-2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .grid-3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;}
+
+  .stepper{display:flex; align-items:center; gap:8px;}
+  .stepper button{
+    width:44px; height:44px; border-radius:12px; background:#f0efec;
+    font-size:22px; font-weight:700; color:var(--ink-2); flex:none;
+  }
+  .stepper input{flex:1; text-align:center; font-size:22px; font-weight:700; border:1px solid var(--baseline); border-radius:12px; padding:8px 4px; min-width:0;}
+
+  #sheetOverlay{
+    position:fixed; inset:0; background:rgba(11,11,11,.35); z-index:100;
+    display:none; align-items:flex-end; justify-content:center;
+  }
+  #sheetOverlay.show{display:flex;}
+  #sheet{
+    background:var(--surface); width:100%; max-width:520px;
+    border-radius:20px 20px 0 0; padding:18px 18px calc(20px + env(safe-area-inset-bottom));
+    max-height:88vh; overflow-y:auto;
+  }
+  #sheet h2{font-size:18px; margin-bottom:4px;}
+  #sheet .sheet-sub{color:var(--muted); font-size:13px; margin-bottom:14px;}
+
+  .wave-block{margin-bottom:6px;}
+  .week-row{
+    display:flex; align-items:center; gap:10px; padding:10px 8px;
+    border-radius:var(--radius-sm); margin-bottom:4px;
+  }
+  .week-row.current{background:var(--accent-soft);}
+  .week-row .wk-num{width:44px; flex:none; font-weight:700; font-size:13px; color:var(--ink-2);}
+  .week-row .wk-desc{flex:1; font-size:14px;}
+  .week-row .wk-desc .d{color:var(--muted); font-size:12px;}
+  .sess-dots{display:flex; gap:6px;}
+  .sess-dot{
+    width:26px; height:26px; border-radius:8px; border:1.5px solid var(--baseline);
+    display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--muted);
+  }
+  .sess-dot.full{background:var(--good); border-color:var(--good); color:#fff;}
+  .sess-dot.part{background:#eef7ee; border-color:var(--good); color:var(--good-text);}
+  .sess-dot.next{border-color:var(--accent); color:var(--accent);}
+
+  .seg{display:flex; background:#f0efec; border-radius:11px; padding:3px; margin-bottom:14px;}
+  .seg button{flex:1; padding:8px 4px; border-radius:8px; font-size:13px; font-weight:650; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .seg button.active{background:#fff; color:var(--ink); box-shadow:var(--shadow);}
+  .seg.mini{margin-bottom:8px;}
+  .seg.tiny{padding:2px; margin:0;}
+  .seg.tiny button{flex:none; overflow:visible; padding:4px 10px; font-size:12px;}
+  .plate-sub{font-size:12px; color:var(--muted); margin-top:1px;}
+  .bar-row{display:flex; align-items:center; gap:8px; margin:-4px 2px 10px;}
+  .bar-row .bar-label{font-size:12px; font-weight:600; color:var(--muted);}
+  .stat-tiles{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;}
+  .stat-tile{background:var(--surface); border:1px solid var(--hairline); border-radius:var(--radius); padding:12px 14px;}
+  .stat-tile .v{font-size:26px; font-weight:700; letter-spacing:-.01em;}
+  .stat-tile .v .u{font-size:14px; color:var(--muted); font-weight:600;}
+  .stat-tile .k{font-size:12px; color:var(--muted); font-weight:600; margin-top:2px;}
+  .stat-tile .delta{font-size:12px; font-weight:650; color:var(--good-text);}
+  .chart-wrap{position:relative;}
+  .chart-tip{
+    position:absolute; pointer-events:none; display:none;
+    background:var(--ink); color:#fff; font-size:12px; padding:6px 9px; border-radius:8px;
+    transform:translate(-50%,-115%); white-space:nowrap; z-index:5;
+  }
+  table.data-table{width:100%; border-collapse:collapse; font-size:13px;}
+  table.data-table th{text-align:left; color:var(--muted); font-weight:600; padding:6px 4px; border-bottom:1px solid var(--hairline);}
+  table.data-table td{padding:7px 4px; border-bottom:1px solid var(--hairline); font-variant-numeric:tabular-nums;}
+
+  .settings-row{display:flex; align-items:center; justify-content:space-between; padding:12px 2px; border-bottom:1px solid var(--hairline); gap:10px;}
+  .settings-row:last-child{border-bottom:none;}
+  .settings-row .k{font-size:15px;}
+  .settings-row .v{color:var(--muted); font-size:14px;}
+  .settings-row.tappable{cursor:pointer;}
+
+  .acc-row{display:flex; align-items:center; gap:10px; padding:10px 10px; border:1px solid var(--hairline); border-radius:var(--radius-sm); margin-bottom:8px; background:var(--surface-2);}
+  .acc-row.done{background:#f2f9f2; border-color:#cfe8cf;}
+  .acc-row .a-main{flex:1;}
+  .acc-row .a-name{font-weight:650; font-size:15px;}
+  .acc-row .a-rx{color:var(--muted); font-size:12px;}
+  .acc-row .btn-log{flex:none; padding:8px 13px; border-radius:10px; font-weight:650; font-size:13px; background:#f0efec; color:var(--ink);}
+  .acc-row.done .btn-log{color:var(--good-text);}
+
+  .check-row{display:flex; align-items:center; gap:10px; padding:10px 8px; border-radius:10px;}
+  .check-row:active{background:#f0efec;}
+  .check-row input[type=checkbox]{width:20px; height:20px; accent-color:var(--accent);}
+  .check-row .c-name{font-weight:600; font-size:15px;}
+  .check-row .c-rx{color:var(--muted); font-size:12px;}
+
+  .style-opt{display:block; width:100%; text-align:left; border:1.5px solid var(--hairline); border-radius:var(--radius); padding:12px 14px; margin-bottom:10px; background:var(--surface-2);}
+  .style-opt.sel{border-color:var(--accent); background:var(--accent-soft);}
+  .style-opt .s-name{font-weight:700; font-size:16px;}
+  .style-opt .s-desc{color:var(--ink-2); font-size:13px; margin-top:2px;}
+
+  .empty-state{text-align:center; color:var(--muted); padding:34px 20px; font-size:14px;}
+  .banner{background:var(--amrap-soft); border:1px solid #f6c9ae; color:#8a3d12; font-size:13px; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:14px;}
+  .banner.good{background:#eef7ee; border-color:#cfe8cf; color:var(--good-text);}
+  .center{text-align:center;}
+  .mt8{margin-top:8px;} .mt16{margin-top:16px;}
+</style>
+</head>
+<body>
+
+<div class="screen" id="screen-today">
+  <div class="topbar"><h1 id="today-title">Today</h1>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="sub" id="today-date"></span>
+      <div class="seg tiny">
+        <button id="ut-lb" onclick="setUnits('lb')">lb</button>
+        <button id="ut-kg" onclick="setUnits('kg')">kg</button>
+      </div>
+    </div>
+  </div>
+  <div id="today-content"></div>
+</div>
+
+<div class="screen" id="screen-cycle">
+  <div class="topbar"><h1>Cycle</h1><span class="sub" id="cycle-sub"></span></div>
+  <div id="cycle-content"></div>
+</div>
+
+<div class="screen" id="screen-progress">
+  <div class="topbar"><h1>Progress</h1></div>
+  <div id="progress-content"></div>
+</div>
+
+<div class="screen" id="screen-settings">
+  <div class="topbar"><h1>Settings</h1></div>
+  <div id="settings-content"></div>
+</div>
+
+<div class="screen" id="screen-setup">
+  <div class="topbar"><h1>New Cycle</h1><span class="sub" id="setup-step-label"></span></div>
+  <div id="setup-content"></div>
+</div>
+
+<div id="timerBar">
+  <div class="t-count" id="timerCount">0:00</div>
+  <div class="t-label" id="timerLabel">Rest</div>
+  <button id="timerAdd">+30s</button>
+  <button id="timerSkip">Skip</button>
+</div>
+
+<nav id="mainNav">
+  <button data-nav="today">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M2.5 9.5v5M21.5 9.5v5M6.5 12h11"/></svg>
+    Today
+  </button>
+  <button data-nav="cycle">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+    Cycle
+  </button>
+  <button data-nav="progress">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+    Progress
+  </button>
+  <button data-nav="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+    Settings
+  </button>
+</nav>
+
+<div id="sheetOverlay"><div id="sheet"></div></div>
+
+<script>
+'use strict';
+/* ============================================================
+   Juggernaut — personal training cycle tracker (v4)
+   Built for Julie · Classic / Inverted / Intensified
+   All weights stored internally in lb; displayed in lb or kg.
+   ============================================================ */
+
+/* ---------------- storage ---------------- */
+const STORE_KEY = 'juggernaut-tracker-v1';
+let memStore = null;
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw) return migrate(JSON.parse(raw));
+  }catch(e){}
+  return memStore ? JSON.parse(JSON.stringify(memStore)) : null;
+}
+function saveState(){
+  memStore = state;
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
+}
+function storageAvailable(){
+  try{ localStorage.setItem('__t','1'); localStorage.removeItem('__t'); return true; }
+  catch(e){ return false; }
+}
+function migrate(s){
+  if(!s || typeof s !== 'object') return defaultState();
+  if(!s.version) s.version = 1;
+  if(s.version === 1) s = migrateV1(s);
+  if(s.version === 2) s = migrateV2(s);
+  if(s.version === 3) s = migrateV3(s);
+  if(!s.settings.barPrefs) s.settings.barPrefs = {};
+  return s;
+}
+/* v3 -> v4: plate inventory becomes an editable library; test-set log appears;
+   accessory log entries get stable set numbers. */
+function migrateV3(s){
+  s.version = 4;
+  if(!s.library.plates) s.library.plates = defaultPlates();
+  if(!s.testLog) s.testLog = [];
+  const assign = log => {
+    const c = {};
+    (log || []).forEach(e => {
+      if(e.type === 'acc' && e.setNo == null){
+        const k = e.sessionKey + '|' + e.accId;
+        c[k] = (c[k] || 0) + 1;
+        e.setNo = c[k];
+      }
+    });
+  };
+  assign(s.log);
+  (s.pastCycles || []).forEach(pc => assign(pc.log));
+  return s;
+}
+/* v1 -> v2: v1 kept lift/accessory definitions inline on the cycle.
+   Fold them into the library (matching canonical ids by name so history
+   stays unbroken), remap every reference, and keep ALL data. */
+function migrateV1(s){
+  const CANON = {'Deadlift':'dl', 'Overhead Press':'ohp', 'Front Squat':'fsq', 'Bent Over Row':'row'};
+  const lifts = [], accs = [];
+  const liftIdByName = {}, accIdByName = {};
+  let ln = 0, an = 0;
+  function libLiftFor(def){
+    const name = def.name || '?';
+    if(!liftIdByName[name]){
+      const id = CANON[name] || ('lift' + (++ln) + '_m');
+      liftIdByName[name] = id;
+      lifts.push({id, name, bodyHalf: def.bodyHalf || 'upper',
+        roundLb: def.roundTo > 0 ? def.roundTo : 1, roundKg: 0.5, increment: null});
+    }
+    return liftIdByName[name];
+  }
+  function accFor(a){
+    const name = (a.name || '').trim();
+    if(!name) return null;
+    if(!accIdByName[name]){
+      const id = 'accm' + (++an);
+      accIdByName[name] = id;
+      accs.push({id, name, rx: a.rx || ''});
+    }
+    return accIdByName[name];
+  }
+  function convCycle(cy){
+    if(!cy) return {cycle: null, map: {}};
+    const map = {};
+    (cy.lifts || []).forEach(l => { map[l.id] = libLiftFor(l); });
+    const cycle = {
+      style: cy.style === 'inverse' ? 'inverted' : (STYLES[cy.style] ? cy.style : 'classic'),
+      startDate: cy.startDate,
+      lifts: (cy.lifts || []).map(l => ({id: map[l.id], base: l.base})),
+      schedule: (cy.schedule || []).map(day => ({
+        label: day.label,
+        liftIds: (day.liftIds || []).map(id => map[id] || id),
+        accMode: 'cycle',
+        accIds: (day.accessories || []).map(accFor).filter(Boolean),
+      })),
+    };
+    return {cycle, map};
+  }
+  function remapLog(log, map){
+    return (log || []).map(e => {
+      const o = {...e};
+      if(o.liftId && map[o.liftId]) o.liftId = map[o.liftId];
+      if(o.type === 'acc' && o.accName && accIdByName[o.accName]) o.accId = accIdByName[o.accName];
+      return o;
+    });
+  }
+  const cur = convCycle(s.cycle);
+  const past = (s.pastCycles || []).map(pc => {
+    const c = convCycle(pc.cycle);
+    return {cycle: c.cycle, log: remapLog(pc.log, c.map),
+      baseHistory: (pc.baseHistory || []).map(ev => ({...ev, liftId: c.map[ev.liftId] || ev.liftId})),
+      completedSessions: pc.completedSessions || {}, endedAt: pc.endedAt};
+  });
+  return {
+    version: 2,
+    settings: {
+      units: (s.settings && s.settings.units) || 'lb',
+      autoRest: s.settings ? s.settings.autoRest !== false : true,
+      rest: Object.assign({...REST_DEFAULTS}, (s.settings && s.settings.rest) || {}),
+    },
+    library: {lifts: lifts.length ? lifts : defaultLibrary().lifts,
+              accessories: accs.length ? accs : defaultLibrary().accessories},
+    cycle: cur.cycle,
+    completedSessions: s.completedSessions || {},
+    log: remapLog(s.log, cur.map),
+    baseHistory: (s.baseHistory || []).map(ev => ({...ev, liftId: cur.map[ev.liftId] || ev.liftId})),
+    pastCycles: past,
+  };
+}
+/* v2 -> v3: freeform accessory rx strings become structured fields; bar prefs appear. */
+function migrateV2(s){
+  s.version = 3;
+  if(!s.settings.barPrefs) s.settings.barPrefs = {};
+  (s.library.accessories || []).forEach(a => {
+    if(a.setsMin != null){ return; }
+    Object.assign(a, parseRx(a.rx));
+    delete a.rx;
+  });
+  return s;
+}
+function parseRx(rx){
+  const out = {setsMin: 3, setsMax: 3, repsMin: 8, repsMax: 8, perSide: false, rpeMin: null, rpeMax: null};
+  if(!rx) return out;
+  const m = rx.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*[×x]\s*(\d+)(?:\s*[–-]\s*(\d+))?/);
+  if(m){
+    out.setsMin = +m[1]; out.setsMax = m[2] ? +m[2] : +m[1];
+    out.repsMin = +m[3]; out.repsMax = m[4] ? +m[4] : +m[3];
+  }
+  if(/\/\s*side/i.test(rx)) out.perSide = true;
+  const r = rx.match(/RPE\s*(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/i);
+  if(r){ out.rpeMin = +r[1]; out.rpeMax = r[2] ? +r[2] : +r[1]; }
+  if(!m && !r) out.legacyRx = rx;
+  return out;
+}
+
+/* ---------------- units ---------------- */
+const LB_PER_KG = 2.2046226218;
+function unit(){ return state.settings.units; }
+function toUnit(lb){ return unit() === 'kg' ? lb / LB_PER_KG : lb; }
+function fromUnit(x){ return unit() === 'kg' ? x * LB_PER_KG : x; }
+function fmtNum(x){ return String(Math.round(x * 100) / 100); }
+function fmtW(lb){ return fmtNum(toUnit(lb)); }           /* value only, display units */
+function fmtWU(lb){ return fmtW(lb) + ' ' + unit(); }     /* value + unit */
+/* base numbers (TM / e1RM) round for DISPLAY only — 0.5 lb or 0.25 kg —
+   full precision is kept underneath so conversions and progressions never drift */
+function fmtB(lb){ const inc = unit() === 'kg' ? 0.25 : 0.5; return fmtNum(roundLoad(toUnit(lb), inc)); }
+function fmtBU(lb){ return fmtB(lb) + ' ' + unit(); }
+function roundFor(lift){
+  return unit() === 'kg' ? (lift.roundKg > 0 ? lift.roundKg : 0.5)
+                         : (lift.roundLb > 0 ? lift.roundLb : 1);
+}
+function roundLoad(x, inc){ if(!(inc > 0)) inc = 1; return Math.round(x / inc) * inc; }
+
+/* ---------------- barbells & plate calculator ----------------
+   Julie's rack: 20 kg and 15 kg bars. Plate inventory below is one entry
+   per plate PER SIDE (she owns pairs). Mixed kg + lb loading — the solver
+   picks the closest achievable per-side combination across both systems. */
+function defaultPlates(){
+  return [
+    {v:25, u:'kg', pairs:1}, {v:20, u:'kg', pairs:2}, {v:10, u:'kg', pairs:1},
+    {v:5, u:'kg', pairs:1}, {v:2.5, u:'kg', pairs:1}, {v:1, u:'kg', pairs:1}, {v:0.25, u:'kg', pairs:1},
+    {v:10, u:'lb', pairs:1}, {v:5, u:'lb', pairs:1}, {v:2.5, u:'lb', pairs:1}, {v:1.25, u:'lb', pairs:1},
+    {v:1, u:'lb', pairs:1}, {v:0.75, u:'lb', pairs:1}, {v:0.5, u:'lb', pairs:1}, {v:0.25, u:'lb', pairs:1},
+  ];
+}
+const plateLbOf = p => p.u === 'kg' ? p.v * LB_PER_KG : p.v;
+let PLATE_ITEMS = [], PLATES_LB = [], SUBSUMS = null, SUBCOUNTS = null, plateSig = '';
+const plateMemo = new Map();
+function refreshPlateItems(){
+  const inv = (state.library && state.library.plates) || defaultPlates();
+  const sig = JSON.stringify(inv);
+  if(sig === plateSig) return;
+  plateSig = sig;
+  PLATE_ITEMS = [];
+  for(const p of inv)
+    for(let k = 0; k < Math.min(p.pairs || 1, 6); k++) PLATE_ITEMS.push({v:p.v, u:p.u});
+  PLATE_ITEMS.sort((a,b) => plateLbOf(b) - plateLbOf(a));
+  if(PLATE_ITEMS.length > 20) PLATE_ITEMS = PLATE_ITEMS.slice(0, 20); /* calculator cap */
+  PLATES_LB = PLATE_ITEMS.map(plateLbOf);
+  SUBSUMS = null; SUBCOUNTS = null;
+  plateMemo.clear();
+}
+function plateSolve(perSideLb){
+  refreshPlateItems();
+  const key = perSideLb.toFixed(3);
+  if(plateMemo.has(key)) return plateMemo.get(key);
+  const n = PLATE_ITEMS.length, total = 1 << n;
+  if(!SUBSUMS){
+    SUBSUMS = new Float32Array(total);
+    SUBCOUNTS = new Uint8Array(total);
+    for(let m = 1; m < total; m++){
+      const low = m & -m, i = 31 - Math.clz32(low);
+      SUBSUMS[m] = SUBSUMS[m ^ low] + PLATES_LB[i];
+      SUBCOUNTS[m] = SUBCOUNTS[m ^ low] + 1;
+    }
+  }
+  /* pass 1: closest achievable diff; pass 2: among everything within
+     0.15 lb of that (imperceptible), take the FEWEST plates, then closest */
+  let bd = Infinity;
+  for(let m = 0; m < total; m++){
+    const d = Math.abs(SUBSUMS[m] - perSideLb);
+    if(d < bd) bd = d;
+  }
+  const tol = Math.max(bd + 1e-9, 0.15);
+  let best = 0, bc = 99; let bestD = Infinity;
+  for(let m = 0; m < total; m++){
+    const d = Math.abs(SUBSUMS[m] - perSideLb);
+    if(d > tol) continue;
+    if(SUBCOUNTS[m] < bc || (SUBCOUNTS[m] === bc && d < bestD)){ bc = SUBCOUNTS[m]; bestD = d; best = m; }
+  }
+  const plates = [];
+  for(let i = 0; i < n; i++) if((best >> i) & 1) plates.push(PLATE_ITEMS[i]);
+  const res = {plates, sumLb: SUBSUMS[best], diff: SUBSUMS[best] - perSideLb};
+  plateMemo.set(key, res);
+  return res;
+}
+function fmtPlates(plates){
+  const groups = [];
+  for(const p of plates){
+    const g = groups[groups.length - 1];
+    if(g && g.v === p.v && g.u === p.u) g.n++;
+    else groups.push({v:p.v, u:p.u, n:1});
+  }
+  return groups.map(g => (g.n > 1 ? g.n + '×' : '') + g.v + ' ' + g.u).join(' · ');
+}
+function barKgFor(liftId){
+  return ((state.settings.barPrefs || {})[liftId] === 15) ? 15 : 20;
+}
+function setBar(liftId, kg){
+  if(!state.settings.barPrefs) state.settings.barPrefs = {};
+  state.settings.barPrefs[liftId] = kg;
+  saveState(); render();
+}
+function plateLine(liftId, totalLb){
+  const barKg = barKgFor(liftId);
+  const barLb = barKg * LB_PER_KG;
+  const perSide = (totalLb - barLb) / 2;
+  if(perSide < -0.05) return 'Plan is below the empty ' + barKg + ' kg bar (' + fmtWU(barLb) + ')';
+  if(perSide < 0.124){
+    const paren = Math.abs(totalLb - barLb) > 0.05 ? ' (' + fmtNum(toUnit(barLb)) + ' ' + unit() + ')' : '';
+    return 'Plates: none — empty bar' + paren;
+  }
+  refreshPlateItems();
+  if(!PLATE_ITEMS.length) return 'Plates: none in your inventory (Settings → Libraries)';
+  const sol = plateSolve(perSide);
+  const achieved = barLb + 2 * sol.sumLb;
+  const paren = Math.abs(sol.diff) > 0.05 ? ' (' + fmtNum(toUnit(achieved)) + ' ' + unit() + ')' : '';
+  return 'Plates: ' + fmtPlates(sol.plates) + ' per side' + paren;
+}
+function updateSheetPlates(){
+  const el = document.getElementById('sheetPlates');
+  if(!el || !sheetCtx) return;
+  const v = parseFloat(document.getElementById('lw').value);
+  el.textContent = v > 0 ? plateLine(sheetCtx.liftId, fromUnit(v)) : '';
+}
+
+/* ---------------- program styles & templates ----------------
+   Classic / Inverted: percentages of a TRAINING MAX (90% of e1RM).
+     Progression: +increment per rep beyond the AMRAP standard.
+   Intensified (Julie's trainer): percentages of e1RM directly.
+     Progression: new e1RM recomputed from the AMRAP via NASM rep-max table.
+   Set schemes per the published method; the trainer's sheet keeps them. */
+const WAVES = ['10s','8s','5s','3s'];
+const WAVE_STANDARD = {'10s':10, '8s':8, '5s':5, '3s':3};
+const WEEK_NAMES = {1:'Accumulation', 2:'Intensification', 3:'Realization', 4:'Deload'};
+
+const STYLES = {
+  classic: {
+    name: 'Classic', tm: 0.9, progression: 'increment', baseLabel: 'TM',
+    desc: 'Loads from a Training Max (90% 1RM). Base rises a fixed amount per extra AMRAP rep. Steady and sustainable.',
+  },
+  inverted: {
+    name: 'Inverted', tm: 0.9, progression: 'increment', baseLabel: 'TM',
+    desc: 'First two waves use more sets and lower reps to avoid form breakdown. Same TM and progression as Classic.',
+  },
+  intensified: {
+    name: 'Intensified', tm: 1.0, progression: 'recalc', baseLabel: 'e1RM',
+    desc: 'Percentages are applied to your full e1RM, and each AMRAP re-measures your max for the next wave. More responsive.',
+  },
+};
+
+function sets(n, r, p, opts){
+  const arr = Array.from({length:n}, () => ({r, p}));
+  if(opts && opts.rirLast && n > 0) arr[n-1] = {r, p, rir:true};
+  return arr;
+}
+const A = 'AMRAP';
+const DELOAD_BOOK = [{r:5,p:.40,note:'Deload'},{r:5,p:.50,note:'Deload'},{r:5,p:.60,note:'Deload'}];
+const DELOAD_INT  = sets(3,5,.60).map(s => ({...s, note:'Deload'}));
+
+const RAMP = {
+  '10s': [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:A,p:.75,amrap:true}],
+  '8s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:A,p:.80,amrap:true}],
+  '5s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:1,p:.80},{r:A,p:.85,amrap:true}],
+  '3s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:1,p:.80},{r:1,p:.85},{r:A,p:.90,amrap:true}],
+};
+const RAMP_INT = {
+  '10s': [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:A,p:.75,amrap:true}],
+  '8s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:A,p:.80,amrap:true}],
+  '5s':  [{r:5,p:.50},{r:3,p:.65},{r:2,p:.725},{r:1,p:.775},{r:1,p:.825},{r:A,p:.875,amrap:true}],
+  '3s':  [{r:5,p:.50},{r:3,p:.65},{r:2,p:.725},{r:1,p:.775},{r:1,p:.825},{r:1,p:.875},{r:A,p:.935,amrap:true}],
+};
+const rl = {rirLast:true};
+const TEMPLATES = {
+  classic: {
+    '10s': {1:sets(5,10,.60,rl), 2:sets(3,10,.675,rl), 3:RAMP['10s'], 4:DELOAD_BOOK},
+    '8s':  {1:sets(5,8,.65,rl),  2:sets(3,8,.725,rl),  3:RAMP['8s'],  4:DELOAD_BOOK},
+    '5s':  {1:sets(6,5,.70,rl),  2:sets(4,5,.775,rl),  3:RAMP['5s'],  4:DELOAD_BOOK},
+    '3s':  {1:sets(7,3,.75,rl),  2:sets(5,3,.825,rl),  3:RAMP['3s'],  4:DELOAD_BOOK},
+  },
+  inverted: {
+    '10s': {1:sets(10,5,.60,rl), 2:sets(10,3,.675,rl), 3:RAMP['10s'], 4:DELOAD_BOOK},
+    '8s':  {1:sets(8,5,.65,rl),  2:sets(8,3,.725,rl),  3:RAMP['8s'],  4:DELOAD_BOOK},
+    '5s':  {1:sets(6,5,.70,rl),  2:sets(4,5,.775,rl),  3:RAMP['5s'],  4:DELOAD_BOOK},
+    '3s':  {1:sets(7,3,.75,rl),  2:sets(5,3,.825,rl),  3:RAMP['3s'],  4:DELOAD_BOOK},
+  },
+  intensified: {
+    '10s': {1:sets(5,10,.60,rl), 2:sets(3,10,.675,rl), 3:RAMP_INT['10s'], 4:DELOAD_INT},
+    '8s':  {1:sets(5,8,.65,rl),  2:sets(3,8,.725,rl),  3:RAMP_INT['8s'],  4:DELOAD_INT},
+    '5s':  {1:sets(6,5,.725,rl), 2:sets(4,5,.80,rl),   3:RAMP_INT['5s'],  4:DELOAD_INT},
+    '3s':  {1:sets(7,3,.775,rl), 2:sets(5,3,.85,rl),   3:RAMP_INT['3s'],  4:DELOAD_INT},
+  },
+};
+
+/* NASM rep-max factors (from the trainer's sheet): 1RM = weight x factor[reps] */
+const NASM = [1, 1.0333, 1.0664, 1.0998, 1.1335, 1.1662, 1.1998, 1.2331, 1.2659,
+              1.333, 1.3819, 1.4345, 1.4913, 1.5527, 1.6194, 1.6922, 1.7717,
+              1.8592, 1.9556, 2.0627];
+function nasm1RM(w, r){ return w * NASM[Math.min(Math.max(r,1), 20) - 1]; }
+
+/* ---------------- core lookups ---------------- */
+function styleMeta(){ return STYLES[state.cycle.style]; }
+function libLift(id){ return state.library.lifts.find(l => l.id === id); }
+function liftById(id){
+  const lib = libLift(id) || {name:'?', bodyHalf:'upper'};
+  const cl = state.cycle.lifts.find(l => l.id === id);
+  return {...lib, base: cl ? cl.base : 0};
+}
+function libAcc(id){ return state.library.accessories.find(a => a.id === id); }
+function accRx(a){
+  if(!a) return '';
+  if(a.legacyRx) return a.legacyRx;
+  if(a.setsMin == null) return a.rx || '';
+  const range = (x, y) => x === y ? String(x) : x + '–' + y;
+  let s = range(a.setsMin, a.setsMax) + ' × ' + range(a.repsMin, a.repsMax) + (a.perSide ? '/side' : '');
+  if(a.rpeMin != null) s += ' · RPE ' + range(a.rpeMin, a.rpeMax);
+  return s;
+}
+function currentBase(liftId){
+  let b = state.cycle.lifts.find(l => l.id === liftId).base;
+  for(const ev of state.baseHistory) if(ev.liftId === liftId) b = ev.newBase;
+  return b;
+}
+function baseAtWave(liftId, waveIdx){
+  let b = state.cycle.lifts.find(l => l.id === liftId).base;
+  for(const ev of state.baseHistory)
+    if(ev.liftId === liftId && ev.afterWaveIdx < waveIdx) b = ev.newBase;
+  return b;
+}
+
+/* planned sets — loads from the base in effect DURING that wave */
+function plannedSets(lift, wave, weekInWave){
+  const t = TEMPLATES[state.cycle.style][wave][weekInWave];
+  const base = baseAtWave(lift.id, WAVES.indexOf(wave));
+  return t.map((s, i) => {
+    const raw = s.p * base;
+    return {
+      setNo: i + 1, reps: s.r, pct: s.p,
+      amrap: !!s.amrap, rir: !!s.rir,
+      note: s.note || (s.amrap ? 'AMRAP' : (s.rir ? 'Beat it if you can, leave 1–2 in reserve.' : '')),
+      loadLb: raw,
+      disp: roundLoad(toUnit(raw), roundFor(lift)),
+    };
+  });
+}
+
+/* ---------------- cycle structure ---------------- */
+function allSessions(){
+  const out = [];
+  for(let w = 1; w <= 16; w++){
+    const waveIdx = Math.floor((w - 1) / 4);
+    const weekInWave = ((w - 1) % 4) + 1;
+    state.cycle.schedule.forEach((day, di) => {
+      out.push({week:w, waveIdx, wave:WAVES[waveIdx], weekInWave,
+        sessionIdx:di, key:w + '-' + di, liftIds:day.liftIds, label:day.label});
+    });
+  }
+  return out;
+}
+function sessionComplete(key){ return !!state.completedSessions[key]; }
+function nextSession(){ return allSessions().find(s => !sessionComplete(s.key)) || null; }
+function cycleDone(){ return nextSession() === null; }
+function loggedSetsFor(sessionKey, liftId){
+  return state.log.filter(e => e.sessionKey === sessionKey && e.liftId === liftId && e.type === 'main');
+}
+function loggedAccFor(sessionKey, accId){
+  return state.log.filter(e => e.sessionKey === sessionKey && e.type === 'acc' && e.accId === accId);
+}
+function dayAccessories(day, waveIdx){
+  const ids = (day.accMode === 'wave' && day.accByWave && day.accByWave[waveIdx])
+    ? day.accByWave[waveIdx] : (day.accIds || []);
+  return ids.map(libAcc).filter(Boolean);
+}
+
+/* ---------------- AMRAP progression ---------------- */
+function amrapResult(lift, wave, weightLb, reps){
+  const standard = WAVE_STANDARD[wave];
+  const extra = reps - standard;
+  const oldBase = baseAtWave(lift.id, WAVES.indexOf(wave));
+  const meta = styleMeta();
+  let newBase, bump;
+  if(meta.progression === 'recalc'){
+    newBase = nasm1RM(weightLb, reps);
+    bump = newBase - oldBase;
+  } else {
+    const inc = lift.increment != null ? lift.increment : (lift.bodyHalf === 'lower' ? 5 : 2.5);
+    bump = extra > 0 ? extra * inc : 0;
+    newBase = oldBase + bump;
+  }
+  return {standard, extra, bump, newBase, oldBase,
+          e1rm: nasm1RM(weightLb, reps),
+          mode: meta.progression};
+}
+
+/* best e1RM per session per lift — across ALL cycles (library ids are stable) */
+function allTrainingData(){
+  const out = [];
+  state.pastCycles.forEach((pc, i) => pc.log.forEach(e => out.push({...e, cycleIdx: i})));
+  state.log.forEach(e => out.push({...e, cycleIdx: state.pastCycles.length}));
+  return out;
+}
+function e1rmSeries(liftId){
+  const by = {};
+  for(const e of allTrainingData()){
+    if(e.liftId !== liftId || e.type !== 'main' || !e.weight || !e.reps) continue;
+    const k = e.cycleIdx + '|' + e.sessionKey;
+    const v = nasm1RM(e.weight, e.reps);
+    if(!by[k] || v > by[k].v)
+      by[k] = {v, date:e.date, week:e.week, wave:e.wave, cycleIdx:e.cycleIdx};
+  }
+  const out = Object.values(by);
+  (state.testLog || []).forEach(t => {
+    if(t.liftId !== liftId || !t.weight || !t.reps) return;
+    out.push({v: nasm1RM(t.weight, t.reps + (t.rir || 0)), date: t.date, test: true, cycleIdx: 1e9});
+  });
+  return out.sort((a,b) => a.date < b.date ? -1 : (a.date > b.date ? 1 : (a.cycleIdx||0) - (b.cycleIdx||0)));
+}
+function prFor(liftId){
+  let best = null;
+  for(const e of allTrainingData()){
+    if(e.liftId !== liftId || e.type !== 'main' || !e.weight || !e.reps) continue;
+    const v = nasm1RM(e.weight, e.reps);
+    if(!best || v > best.v) best = {v, weight:e.weight, reps:e.reps, date:e.date};
+  }
+  (state.testLog || []).forEach(t => {
+    if(t.liftId !== liftId || !t.weight || !t.reps) return;
+    const v = nasm1RM(t.weight, t.reps + (t.rir || 0));
+    if(!best || v > best.v) best = {v, weight:t.weight, reps:t.reps, date:t.date, test:true};
+  });
+  return best;
+}
+
+/* ---------------- rest timer ---------------- */
+const REST_DEFAULTS = {'10s':120, '8s':150, '5s':180, '3s':240};
+let timer = {left:0, total:0, running:false, iv:null};
+function restDuration(wave, isAmrap){
+  const d = (state.settings.rest && state.settings.rest[wave]) || REST_DEFAULTS[wave];
+  return d + (isAmrap ? 60 : 0);
+}
+function startRest(seconds, label){
+  clearInterval(timer.iv);
+  timer.left = seconds; timer.total = seconds; timer.running = true;
+  const bar = document.getElementById('timerBar');
+  bar.classList.add('show'); bar.classList.remove('done-flash');
+  document.getElementById('timerLabel').textContent = label || 'Rest';
+  renderTimer();
+  timer.iv = setInterval(() => {
+    timer.left--;
+    if(timer.left <= 0){
+      clearInterval(timer.iv); timer.left = 0; timer.running = false;
+      renderTimer();
+      bar.classList.add('done-flash');
+      document.getElementById('timerLabel').textContent = 'Rest complete — go!';
+      chime();
+      setTimeout(hideTimer, 8000);
+      return;
+    }
+    renderTimer();
+  }, 1000);
+}
+function renderTimer(){
+  const m = Math.floor(timer.left / 60), s = timer.left % 60;
+  document.getElementById('timerCount').textContent = m + ':' + String(s).padStart(2,'0');
+}
+function hideTimer(){
+  clearInterval(timer.iv); timer.running = false;
+  document.getElementById('timerBar').classList.remove('show','done-flash');
+}
+function chime(){
+  try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .25, .5].forEach((t, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = [880, 880, 1174][i]; o.type = 'sine';
+      g.gain.setValueAtTime(.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(.2, ctx.currentTime + t + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + t + .22);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + .25);
+    });
+  }catch(e){}
+}
+document.getElementById('timerAdd').addEventListener('click', () => {
+  if(!timer.running){ startRest(30, 'Rest'); return; }
+  timer.left += 30; renderTimer();
+});
+document.getElementById('timerSkip').addEventListener('click', hideTimer);
+
+/* ---------------- default data ---------------- */
+function defaultLibrary(){
+  return {
+    lifts: [
+      {id:'dl',  name:'Deadlift',       bodyHalf:'lower', roundLb:1, roundKg:0.5, increment:null},
+      {id:'ohp', name:'Overhead Press', bodyHalf:'upper', roundLb:1, roundKg:0.5, increment:null},
+      {id:'fsq', name:'Front Squat',    bodyHalf:'lower', roundLb:1, roundKg:0.5, increment:null},
+      {id:'row', name:'Bent Over Row',  bodyHalf:'upper', roundLb:1, roundKg:0.5, increment:null},
+    ],
+    accessories: ['Single-leg RDL', 'Glute bridge', 'Single-arm overhead press',
+                  '3-way lunge', 'Lateral bounds', 'Single-arm row'].map((name, i) => (
+      {id:'a' + (i+1), name, setsMin:2, setsMax:3, repsMin:6, repsMax:8, perSide:true, rpeMin:7, rpeMax:8}
+    )),
+    plates: defaultPlates(),
+  };
+}
+function defaultState(){
+  return {
+    version: 4,
+    settings: {units:'lb', autoRest:true, rest:{...REST_DEFAULTS}, barPrefs:{}},
+    library: defaultLibrary(),
+    cycle: null,
+    completedSessions: {},
+    log: [],
+    baseHistory: [],
+    pastCycles: [],
+    testLog: [],
+  };
+}
+
+/* ---------------- helpers ---------------- */
+const $ = sel => document.querySelector(sel);
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function todayISO(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function fmtDate(iso){
+  if(!iso) return '';
+  const [y,m,d] = iso.split('-').map(Number);
+  return new Date(y, m-1, d).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+}
+function shortName(n){
+  const map = {'Deadlift':'DL','Overhead Press':'OHP','Front Squat':'FSQ','Bent Over Row':'Row'};
+  return map[n] || (n.length > 7 ? n.split(' ').map(w=>w[0]).join('') : n);
+}
+
+/* ---------------- navigation ---------------- */
+let activeScreen = 'today';
+function nav(name){
+  activeScreen = name;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $('#screen-' + name).classList.add('active');
+  document.querySelectorAll('#mainNav button').forEach(b =>
+    b.classList.toggle('active', b.dataset.nav === name));
+  render();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('#mainNav button').forEach(b =>
+  b.addEventListener('click', () => nav(b.dataset.nav)));
+function render(){
+  if(!state.cycle && activeScreen !== 'setup'){ showSetup(); return; }
+  if(activeScreen === 'today') renderToday();
+  if(activeScreen === 'cycle') renderCycle();
+  if(activeScreen === 'progress') renderProgress();
+  if(activeScreen === 'settings') renderSettings();
+}
+
+/* ---------------- sheet ---------------- */
+function openSheet(html){ $('#sheet').innerHTML = html; $('#sheetOverlay').classList.add('show'); }
+function closeSheet(){ $('#sheetOverlay').classList.remove('show'); }
+$('#sheetOverlay').addEventListener('click', e => { if(e.target.id === 'sheetOverlay') closeSheet(); });
+
+/* ============================================================
+   TODAY
+   ============================================================ */
+let viewSessionKey = null;
+
+function renderToday(){
+  $('#today-date').textContent = new Date().toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+  $('#ut-lb').classList.toggle('active', unit() === 'lb');
+  $('#ut-kg').classList.toggle('active', unit() === 'kg');
+  const c = $('#today-content');
+
+  if(cycleDone() && !viewSessionKey){
+    c.innerHTML = `<div class="card center">
+      <h2 style="font-size:20px">🎉 Cycle complete!</h2>
+      <p class="card-note">All 16 weeks logged. Check your Progress, then start a new cycle in Settings.</p>
+      <button class="btn btn-primary mt16" onclick="startNewCycleFlow()">Start next cycle</button>
+    </div>`;
+    return;
+  }
+
+  const sess = viewSessionKey
+    ? allSessions().find(s => s.key === viewSessionKey)
+    : nextSession();
+  const isNext = nextSession() && sess.key === nextSession().key;
+  const done = sessionComplete(sess.key);
+  const meta = styleMeta();
+
+  let html = '';
+  if(!storageAvailable()){
+    html += `<div class="banner">Preview mode: data won't persist here — it will once the app is on your phone or published.</div>`;
+  }
+  if(viewSessionKey && !isNext){
+    html += `<div class="banner good" style="display:flex;justify-content:space-between;align-items:center">
+      <span>Viewing ${done ? 'a completed' : 'a future'} session</span>
+      <button class="btn-quiet" style="padding:0" onclick="viewSessionKey=null;render()">Back to next</button></div>`;
+  }
+
+  const weekName = WEEK_NAMES[sess.weekInWave];
+  const tmpl = TEMPLATES[state.cycle.style][sess.wave][sess.weekInWave];
+  const upcts = [...new Set(tmpl.map(x => x.p))];
+  const P = p => Math.round(p*1000)/10;
+  const uniformPct = upcts.length === 1 ? upcts[0] : null;
+  const pctNote = uniformPct != null
+    ? ` (${P(uniformPct)}% ${meta.baseLabel})`
+    : (sess.weekInWave === 3 ? ` (ramp to ${P(Math.max(...upcts))}%)` : ` (${P(Math.min(...upcts))}–${P(Math.max(...upcts))}%)`);
+  html += `<div class="card" style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div style="font-weight:700;font-size:17px">Week ${sess.week} · ${esc(sess.label)}</div>
+      <div class="card-note">${meta.name} · ${sess.wave} wave — ${weekName}${pctNote}${done ? ' · completed ' + fmtDate(state.completedSessions[sess.key]) : ''}</div>
+    </div>
+    <span class="pill ${sess.weekInWave === 4 ? 'deload' : (sess.weekInWave === 3 ? 'amrap' : '')}">${sess.weekInWave === 3 ? 'AMRAP day' : weekName}</span>
+  </div>`;
+
+  for(const liftId of sess.liftIds){
+    const lift = liftById(liftId);
+    const psets = plannedSets(lift, sess.wave, sess.weekInWave);
+    const logged = loggedSetsFor(sess.key, liftId);
+    const barK = barKgFor(liftId);
+    html += `<div class="card">
+      <div class="lift-header"><h3>${esc(lift.name)}</h3>
+      <span class="base">${meta.baseLabel} ${fmtBU(baseAtWave(liftId, sess.waveIdx))}</span></div>
+      <div class="bar-row"><span class="bar-label">Bar</span>
+        <div class="seg tiny">
+          <button class="${barK === 20 ? 'active' : ''}" onclick="setBar('${liftId}', 20)">20 kg</button>
+          <button class="${barK === 15 ? 'active' : ''}" onclick="setBar('${liftId}', 15)">15 kg</button>
+        </div></div>`;
+    for(const s of psets){
+      const entry = logged.find(e => e.setNo === s.setNo);
+      const isDone = !!entry;
+      const rx = s.amrap
+        ? `${fmtNum(s.disp)} ${unit()} × AMRAP`
+        : `${fmtNum(s.disp)} ${unit()} × ${s.reps}${s.rir ? '+' : ''}`;
+      const sub = uniformPct != null ? (s.note || '') : `${Math.round(s.pct*1000)/10}%${s.note ? ' · ' + s.note : ''}`;
+      html += `<div class="set-row ${isDone?'done':''} ${s.amrap?'amrap-row':''}">
+        <div class="set-num">${isDone ? '✓' : s.setNo}</div>
+        <div class="set-main">
+          <div class="set-rx">${rx} ${s.amrap ? '<span class="pill amrap">AMRAP</span>' : (s.rir ? '<span class="pill gray">RIR 1–2</span>' : '')}</div>
+          ${isDone
+            ? `<div class="set-actual">Did ${fmtW(entry.weight)} × ${entry.reps}${entry.rpe ? ' @ RPE ' + entry.rpe : ''}</div>`
+            : `${sub ? `<div class="set-sub">${sub}</div>` : ''}<div class="plate-sub">${plateLine(liftId, fromUnit(s.disp))}</div>`}
+        </div>
+        <button class="btn-log" onclick="openLogSheet('${sess.key}','${liftId}',${s.setNo})">${isDone ? 'Edit' : 'Log'}</button>
+      </div>`;
+    }
+    html += `</div>`;
+  }
+
+  const day = state.cycle.schedule[sess.sessionIdx];
+  const accs = dayAccessories(day, sess.waveIdx);
+  if(accs.length){
+    html += `<div class="card"><h2>Accessories</h2>`;
+    const range = (x, y) => x === y ? String(x) : x + '–' + y;
+    accs.forEach((acc, ai) => {
+      const logged = loggedAccFor(sess.key, acc.id);
+      const minTgt = acc.setsMin != null ? acc.setsMin : 1;
+      const maxTgt = acc.setsMax != null ? acc.setsMax : minTgt;
+      const repTxt = acc.repsMin != null ? range(acc.repsMin, acc.repsMax) + ' reps' + (acc.perSide ? '/side' : '') : 'log it';
+      html += `<div class="lift-header" style="margin:${ai ? 14 : 4}px 2px 8px"><h3 style="font-size:16px">${esc(acc.name)}</h3>
+        <span class="base">${acc.rpeMin != null ? 'RPE ' + range(acc.rpeMin, acc.rpeMax) + ' across the block' : ''}</span></div>`;
+      const rows = Math.max(maxTgt, logged.length);
+      for(let sn = 1; sn <= rows; sn++){
+        const entry = logged.find(e => e.setNo === sn);
+        const isDone = !!entry;
+        html += `<div class="set-row ${isDone ? 'done' : ''}">
+          <div class="set-num">${isDone ? '✓' : sn}</div>
+          <div class="set-main">
+            ${isDone
+              ? `<div class="set-rx" style="font-size:15px">${entry.weight ? fmtW(entry.weight) + ' ' + unit() + ' × ' : ''}${entry.reps}${acc.perSide ? '/side' : ''}${entry.rpe ? ' @ RPE ' + entry.rpe : ''}</div>`
+              : `<div class="set-rx" style="font-size:15px">${repTxt} ${sn > minTgt ? '<span class="pill gray">optional</span>' : ''}</div>`}
+          </div>
+          <button class="btn-log" onclick="openAccSheet('${sess.key}','${acc.id}',${sn})">${isDone ? 'Edit' : 'Log'}</button>
+        </div>`;
+      }
+      if(logged.length >= rows)
+        html += `<button class="btn-quiet" onclick="openAccSheet('${sess.key}','${acc.id}',${rows + 1})">＋ Extra set</button>`;
+    });
+    html += `</div>`;
+  }
+
+  const mainSetCount = sess.liftIds.reduce((n, id) => n + plannedSets(liftById(id), sess.wave, sess.weekInWave).length, 0);
+  const loggedCount = sess.liftIds.reduce((n, id) => n + loggedSetsFor(sess.key, id).length, 0);
+  if(!done){
+    html += `<button class="btn btn-primary" ${loggedCount === 0 ? 'disabled' : ''} onclick="finishSession('${sess.key}')">
+      Finish session (${loggedCount}/${mainSetCount} sets)</button>`;
+    if(loggedCount > 0 && loggedCount < mainSetCount)
+      html += `<p class="card-note center mt8">You can finish with unlogged sets — they'll count as skipped.</p>`;
+  } else {
+    html += `<button class="btn btn-secondary" onclick="reopenSession('${sess.key}')">Reopen this session</button>`;
+  }
+  c.innerHTML = html;
+}
+
+/* ---------------- set logging ---------------- */
+let sheetCtx = null;
+function openLogSheet(sessionKey, liftId, setNo){
+  const sess = allSessions().find(s => s.key === sessionKey);
+  const lift = liftById(liftId);
+  const plan = plannedSets(lift, sess.wave, sess.weekInWave).find(s => s.setNo === setNo);
+  const existing = loggedSetsFor(sessionKey, liftId).find(e => e.setNo === setNo);
+  sheetCtx = {sessionKey, liftId, setNo, plan, sess};
+
+  const w = existing ? toUnit(existing.weight) : plan.disp;
+  const r = existing ? existing.reps : (plan.amrap ? WAVE_STANDARD[sess.wave] : plan.reps);
+  const rpe = existing && existing.rpe ? existing.rpe : '';
+  const step = roundFor(lift);
+
+  openSheet(`
+    <h2>${esc(lift.name)} — Set ${setNo}${plan.amrap ? ' · AMRAP' : ''}</h2>
+    <div class="sheet-sub">Planned: ${fmtNum(plan.disp)} ${unit()} × ${plan.amrap ? 'as many as possible' : plan.reps + (plan.rir ? '+ (leave 1–2 in reserve)' : '')} (${Math.round(plan.pct*1000)/10}%)</div>
+    <div class="plate-sub" id="sheetPlates" style="margin:-8px 0 12px"></div>
+    <div class="field"><label>Weight (${unit()})</label>
+      <div class="stepper">
+        <button onclick="stepVal('lw', -${step})">−</button>
+        <input id="lw" type="number" inputmode="decimal" step="any" value="${fmtNum(w)}" oninput="updateSheetPlates()">
+        <button onclick="stepVal('lw', ${step})">＋</button>
+      </div></div>
+    <div class="field"><label>Reps${plan.amrap ? ' (all-out set — this drives your progression)' : ''}</label>
+      <div class="stepper">
+        <button onclick="stepVal('lr', -1)">−</button>
+        <input id="lr" type="number" inputmode="numeric" value="${r}">
+        <button onclick="stepVal('lr', 1)">＋</button>
+      </div></div>
+    <div class="field"><label>RPE (optional)</label>
+      <select id="lrpe">
+        <option value="">—</option>
+        ${[6,6.5,7,7.5,8,8.5,9,9.5,10].map(v => `<option ${String(rpe)===String(v)?'selected':''} value="${v}">${v}${v===8?' · 2 reps left':v===9?' · 1 rep left':v===10?' · nothing left':''}</option>`).join('')}
+      </select></div>
+    <div class="btn-row mt8">
+      <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSet()">${existing ? 'Update' : 'Save set'}</button>
+    </div>
+    ${existing ? `<button class="btn-danger-quiet mt8" style="width:100%" onclick="deleteSet()">Remove this entry</button>` : ''}
+  `);
+  updateSheetPlates();
+}
+function stepVal(id, d){
+  const inp = document.getElementById(id);
+  const v = (parseFloat(inp.value) || 0) + d;
+  inp.value = Math.round(Math.max(0, v) * 100) / 100;
+  if(id === 'lw') updateSheetPlates();
+}
+function saveSet(){
+  const {sessionKey, liftId, setNo, plan, sess} = sheetCtx;
+  const wDisp = parseFloat($('#lw').value);
+  const reps = parseInt($('#lr').value, 10);
+  if(!(wDisp > 0) || !(reps >= 0)) return;
+  const weight = fromUnit(wDisp);
+  const rpe = $('#lrpe').value ? parseFloat($('#lrpe').value) : null;
+
+  state.log = state.log.filter(e => !(e.type === 'main' && e.sessionKey === sessionKey && e.liftId === liftId && e.setNo === setNo));
+  state.log.push({
+    type:'main', sessionKey, week:sess.week, wave:sess.wave, weekInWave:sess.weekInWave,
+    liftId, setNo, plannedLoad:plan.loadLb, plannedReps:plan.reps,
+    weight, reps, rpe, amrap:plan.amrap, date:todayISO(),
+  });
+  saveState();
+  closeSheet();
+  if(plan.amrap){
+    handleAmrap(liftId, sess, weight, reps);
+  } else if(state.settings.autoRest){
+    startRest(restDuration(sess.wave, false), 'Rest — ' + liftById(liftId).name);
+  }
+  render();
+}
+function deleteSet(){
+  const {sessionKey, liftId, setNo, sess} = sheetCtx;
+  const wasAmrap = state.log.some(e => e.type==='main' && e.sessionKey===sessionKey && e.liftId===liftId && e.setNo===setNo && e.amrap);
+  state.log = state.log.filter(e => !(e.type === 'main' && e.sessionKey === sessionKey && e.liftId === liftId && e.setNo === setNo));
+  if(wasAmrap)
+    state.baseHistory = state.baseHistory.filter(ev => !(ev.liftId === liftId && ev.afterWaveIdx === sess.waveIdx && !ev.manual));
+  saveState(); closeSheet(); render();
+}
+
+/* ---------------- AMRAP handling ---------------- */
+function handleAmrap(liftId, sess, weightLb, reps){
+  const lift = liftById(liftId);
+  const res = amrapResult(lift, sess.wave, weightLb, reps);
+
+  state.baseHistory = state.baseHistory.filter(ev => !(ev.liftId === liftId && ev.afterWaveIdx === sess.waveIdx && !ev.manual));
+  if(Math.abs(res.newBase - res.oldBase) > 0.01){
+    state.baseHistory.push({
+      liftId, afterWaveIdx: sess.waveIdx,
+      oldBase: res.oldBase, newBase: res.newBase, bump: res.newBase - res.oldBase,
+      amrapReps: reps, amrapWeight: weightLb, date: todayISO(),
+    });
+  }
+  saveState();
+
+  const meta = styleMeta();
+  let verdict;
+  if(res.mode === 'recalc'){
+    const diff = res.newBase - res.oldBase;
+    verdict = diff > 0.01
+      ? `Your rep-max table says this set expresses a 1RM of <b>${fmtBU(res.newBase)}</b> — up from ${fmtB(res.oldBase)}. That's your new base for the next wave.`
+      : diff < -0.01
+        ? `The rep-max table reads this as a 1RM of <b>${fmtBU(res.newBase)}</b> — slightly below your ${fmtB(res.oldBase)} base. The next wave will adjust down.`
+        : `Right on your current base of <b>${fmtBU(res.oldBase)}</b> — it holds for the next wave.`;
+  } else {
+    verdict = res.extra > 0
+      ? `<span style="color:var(--good-text)">+${res.extra} over the standard of ${res.standard}</span> — your ${esc(lift.name)} ${meta.baseLabel} rises <b>${fmtB(res.oldBase)} → ${fmtBU(res.newBase)}</b> for the next wave.`
+      : res.extra === 0
+        ? `Met the standard of ${res.standard} exactly — ${meta.baseLabel} holds at <b>${fmtBU(res.oldBase)}</b>.`
+        : `${Math.abs(res.extra)} short of the standard (${res.standard}) — ${meta.baseLabel} holds at <b>${fmtBU(res.oldBase)}</b>.`;
+  }
+
+  openSheet(`
+    <h2>AMRAP: ${reps} reps @ ${fmtWU(weightLb)}</h2>
+    <div class="sheet-sub">${esc(lift.name)} · ${sess.wave} realization · ${meta.name}</div>
+    <div class="card" style="margin-bottom:12px">
+      <div style="font-size:32px;font-weight:700">${fmtB(res.e1rm)} <span style="font-size:16px;color:var(--muted)">${unit()} e1RM</span></div>
+      <div class="card-note">Today's expressed strength (NASM rep-max estimate).</div>
+    </div>
+    <p style="font-size:15px">${verdict}</p>
+    <button class="btn btn-primary mt8" onclick="closeSheet(); if(state.settings.autoRest) startRest(restDuration('${sess.wave}', true), 'Recover — big set!'); render();">Continue</button>
+  `);
+}
+
+/* ---------------- session completion ---------------- */
+function finishSession(key){
+  state.completedSessions[key] = todayISO();
+  saveState();
+  viewSessionKey = null;
+  const nxt = nextSession();
+  openSheet(`
+    <h2>Session done 💪</h2>
+    <div class="sheet-sub">${nxt ? 'Next up: Week ' + nxt.week + ' · ' + esc(nxt.label) + ' (' + nxt.wave + ' ' + WEEK_NAMES[nxt.weekInWave] + ')' : 'That was the last session of the cycle!'}</div>
+    <button class="btn btn-primary" onclick="closeSheet(); render()">Done</button>
+  `);
+}
+function reopenSession(key){ delete state.completedSessions[key]; saveState(); render(); }
+
+/* ---------------- accessory logging ---------------- */
+let accCtx = null;
+function openAccSheet(sessionKey, accId, setNo){
+  const acc = libAcc(accId);
+  const logged = loggedAccFor(sessionKey, accId);
+  const existing = logged.find(e => e.setNo === setNo);
+  const lastEver = [...allTrainingData()].reverse().find(e => e.type === 'acc' && e.accId === accId && e.weight);
+  accCtx = {sessionKey, accId, setNo};
+  const range = (x, y) => x === y ? String(x) : x + '–' + y;
+  const w = existing ? fmtW(existing.weight) : (lastEver ? fmtW(lastEver.weight) : 0);
+  const r = existing ? existing.reps : (lastEver ? lastEver.reps : (acc.repsMin != null ? acc.repsMin : 8));
+  const rpe = existing && existing.rpe ? existing.rpe : '';
+  openSheet(`
+    <h2>${esc(acc.name)} — Set ${setNo}</h2>
+    <div class="sheet-sub">${esc(accRx(acc))}${lastEver ? ' · last time: ' + fmtW(lastEver.weight) + ' × ' + lastEver.reps : ''}</div>
+    <div class="grid-2">
+      <div class="field"><label>Weight (${unit()}, 0 = bodyweight)</label>
+        <input id="aw" type="number" inputmode="decimal" step="any" value="${w}"></div>
+      <div class="field"><label>Reps${acc.perSide ? ' (per side)' : ''}</label>
+        <input id="ar" type="number" inputmode="numeric" value="${r}"></div>
+    </div>
+    <div class="field"><label>RPE (optional${acc.rpeMin != null ? ' — target ' + range(acc.rpeMin, acc.rpeMax) + ' for the whole block' : ''})</label>
+      <select id="arpe">
+        <option value="">—</option>
+        ${[6,6.5,7,7.5,8,8.5,9,9.5,10].map(v => `<option ${String(rpe)===String(v)?'selected':''} value="${v}">${v}</option>`).join('')}
+      </select></div>
+    <div class="btn-row mt8">
+      <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAcc()">${existing ? 'Update' : 'Save set'}</button>
+    </div>
+    ${existing ? `<button class="btn-danger-quiet mt8" style="width:100%" onclick="deleteAcc()">Remove this entry</button>` : ''}
+  `);
+}
+function saveAcc(){
+  const {sessionKey, accId, setNo} = accCtx;
+  const sess = allSessions().find(s => s.key === sessionKey);
+  const acc = libAcc(accId);
+  state.log = state.log.filter(e => !(e.type === 'acc' && e.sessionKey === sessionKey && e.accId === accId && e.setNo === setNo));
+  state.log.push({
+    type:'acc', sessionKey, week:sess.week, wave:sess.wave, accId, accName:acc.name, setNo,
+    weight: fromUnit(parseFloat($('#aw').value) || 0),
+    reps: parseInt($('#ar').value, 10) || 0,
+    rpe: $('#arpe').value ? parseFloat($('#arpe').value) : null,
+    date: todayISO(),
+  });
+  saveState(); closeSheet(); render();
+}
+function deleteAcc(){
+  const {sessionKey, accId, setNo} = accCtx;
+  state.log = state.log.filter(e => !(e.type === 'acc' && e.sessionKey === sessionKey && e.accId === accId && e.setNo === setNo));
+  saveState(); closeSheet(); render();
+}
+
+/* ============================================================
+   CYCLE
+   ============================================================ */
+function renderCycle(){
+  const done = Object.keys(state.completedSessions).length;
+  const total = allSessions().length;
+  $('#cycle-sub').textContent = styleMeta().name + ' · ' + done + ' / ' + total + ' sessions';
+  const c = $('#cycle-content');
+  const nxt = nextSession();
+  let html = '';
+
+  WAVES.forEach((wave, wi) => {
+    html += `<div class="card wave-block">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+        <h2 style="margin:0">${wave} wave</h2>
+        <span class="card-note">weeks ${wi*4+1}–${wi*4+4}</span>
+      </div>`;
+    for(let wiw = 1; wiw <= 4; wiw++){
+      const week = wi*4 + wiw;
+      const sessions = allSessions().filter(s => s.week === week);
+      const isCurrent = nxt && nxt.week === week;
+      const dots = sessions.map(s => {
+        const comp = sessionComplete(s.key);
+        const loggedAny = state.log.some(e => e.sessionKey === s.key && e.type === 'main');
+        const isNextS = nxt && s.key === nxt.key;
+        const cls = comp ? 'full' : (loggedAny ? 'part' : (isNextS ? 'next' : ''));
+        return `<button class="sess-dot ${cls}" title="${esc(s.label)}"
+          onclick="viewSessionKey='${s.key}';nav('today')">${comp ? '✓' : 'S' + (s.sessionIdx+1)}</button>`;
+      }).join('');
+      html += `<div class="week-row ${isCurrent?'current':''}">
+        <div class="wk-num">W${week}</div>
+        <div class="wk-desc">${WEEK_NAMES[wiw]}${wiw===3?' · AMRAP':''}
+          <div class="d">${weekSummary(wave, wiw)}</div></div>
+        <div class="sess-dots">${dots}</div>
+      </div>`;
+    }
+    const evs = state.baseHistory.filter(ev => ev.afterWaveIdx === wi && !ev.manual);
+    if(evs.length){
+      html += `<div class="card-note" style="margin-top:6px">📈 ${evs.map(ev =>
+        esc(liftById(ev.liftId).name) + ' ' + fmtB(ev.oldBase) + '→' + fmtB(ev.newBase)).join(' · ')}</div>`;
+    }
+    html += `</div>`;
+  });
+  c.innerHTML = html;
+}
+function weekSummary(wave, weekInWave){
+  const t = TEMPLATES[state.cycle.style][wave][weekInWave];
+  if(weekInWave === 3){
+    const am = t.find(s => s.amrap);
+    return 'ramp → AMRAP @ ' + Math.round(am.p*1000)/10 + '%';
+  }
+  const pcts = [...new Set(t.map(s => Math.round(s.p*1000)/10))];
+  const groups = {};
+  t.forEach(s => { groups[s.r] = (groups[s.r]||0) + 1; });
+  const desc = Object.entries(groups).map(([r,n]) => n + '×' + r).join(', ');
+  return desc + ' @ ' + pcts.join('–') + '%' + (t.some(s=>s.rir) ? ' · last set RIR' : '');
+}
+
+/* ============================================================
+   PROGRESS
+   ============================================================ */
+let progressLiftId = null;
+function renderProgress(){
+  const c = $('#progress-content');
+  const withData = new Set();
+  for(const e of allTrainingData()) if(e.type === 'main' && e.liftId) withData.add(e.liftId);
+  (state.testLog || []).forEach(t => withData.add(t.liftId));
+  const selIds = state.cycle.lifts.map(l => l.id);
+  state.library.lifts.forEach(l => { if(withData.has(l.id) && !selIds.includes(l.id)) selIds.push(l.id); });
+  if(!progressLiftId || !selIds.includes(progressLiftId)) progressLiftId = selIds[0];
+  const lift = liftById(progressLiftId);
+  const meta = styleMeta();
+  const inCycle = state.cycle.lifts.some(l => l.id === progressLiftId);
+
+  let html = `<div class="seg" style="flex-wrap:wrap">` + selIds.map(id =>
+    `<button class="${id===progressLiftId?'active':''}" onclick="progressLiftId='${id}';render()">${esc(shortName(liftById(id).name))}</button>`
+  ).join('') + `</div>`;
+
+  const series = e1rmSeries(progressLiftId);
+  const pr = prFor(progressLiftId);
+  let tile1;
+  if(inCycle){
+    const base = currentBase(progressLiftId);
+    const startBase = state.cycle.lifts.find(l => l.id === progressLiftId).base;
+    const delta = base - startBase;
+    tile1 = `<div class="stat-tile"><div class="v">${fmtB(base)}<span class="u"> ${unit()}</span></div>
+      <div class="k">Current ${meta.baseLabel}</div>
+      ${Math.abs(delta) > 0.01 ? `<div class="delta" ${delta<0?'style="color:var(--warn)"':''}>${delta>0?'+':''}${fmtB(delta)} this cycle</div>` : `<div class="k">&nbsp;</div>`}</div>`;
+  } else {
+    tile1 = `<div class="stat-tile"><div class="v">—</div>
+      <div class="k">Not in this cycle</div><div class="k">tracked from test sets</div></div>`;
+  }
+  html += `<div class="stat-tiles">${tile1}
+    <div class="stat-tile"><div class="v">${pr ? fmtB(pr.v) : '—'}<span class="u">${pr ? ' ' + unit() : ''}</span></div>
+      <div class="k">Best e1RM${pr ? ' · ' + fmtW(pr.weight) + '×' + pr.reps + (pr.test ? ' (test)' : '') : ''}</div>
+      ${pr ? `<div class="k">${fmtDate(pr.date)}</div>` : `<div class="k">log sets to see it</div>`}</div>
+  </div>`;
+
+  html += `<button class="btn btn-secondary" style="margin-bottom:14px" onclick="openTestSheet()">＋ Log a test set</button>`;
+
+  html += `<div class="card"><h2>Estimated 1RM — ${esc(lift.name)}${state.pastCycles.length ? ' (all cycles)' : ''}</h2>`;
+  if(series.length >= 2){
+    html += lineChart(series);
+  }
+  html += `</div>`;
+
+  const tests = (state.testLog || []).map((t, i) => ({...t, idx: i}))
+    .filter(t => t.liftId === progressLiftId)
+    .sort((a,b) => a.date < b.date ? -1 : 1);
+  if(tests.length){
+    html += `<div class="card"><h2>Test sets</h2>
+      <table class="data-table"><tr><th>Date</th><th>Set</th><th>RIR</th><th>e1RM</th><th></th></tr>`;
+    for(const t of tests){
+      html += `<tr><td>${fmtDate(t.date)}</td>
+        <td>${fmtW(t.weight)} × ${t.reps}</td><td>${t.rir || 0}</td>
+        <td>${fmtB(nasm1RM(t.weight, t.reps + (t.rir||0)))}</td>
+        <td style="text-align:right"><button class="btn-danger-quiet" style="padding:2px 6px" onclick="deleteTest(${t.idx})">✕</button></td></tr>`;
+    }
+    html += `</table></div>`;
+  }
+
+  const amraps = allTrainingData().filter(e => e.type==='main' && e.liftId===progressLiftId && e.amrap)
+    .sort((a,b)=> a.date < b.date ? -1 : 1);
+  html += `<div class="card"><h2>AMRAP history</h2>`;
+  if(amraps.length){
+    html += `<table class="data-table"><tr><th>Date</th><th>Wave</th><th>Set</th><th>e1RM</th><th>Base</th></tr>`;
+    for(const a of amraps){
+      const ev = state.baseHistory.find(ev => ev.liftId===progressLiftId && !ev.manual && Math.abs((ev.amrapWeight||0) - a.weight) < 0.01 && ev.amrapReps === a.reps);
+      html += `<tr><td>${fmtDate(a.date)}</td><td>${a.wave}</td>
+        <td>${fmtW(a.weight)} × ${a.reps}</td>
+        <td>${fmtB(nasm1RM(a.weight,a.reps))}</td>
+        <td>${ev ? fmtB(ev.oldBase)+'→'+fmtB(ev.newBase) : 'held'}</td></tr>`;
+    }
+    html += `</table>`;
+  }
+  html += `</div>`;
+  c.innerHTML = html;
+}
+function openTestSheet(){
+  const options = state.library.lifts.map(l =>
+    `<option value="${l.id}" ${l.id===progressLiftId?'selected':''}>${esc(l.name)}</option>`).join('');
+  openSheet(`
+    <h2>Log a test set</h2>
+    <div class="sheet-sub">A hard set from anywhere — trainer day, gym day. It joins your chart, PRs, and history.</div>
+    <div class="field"><label>Lift</label><select id="ts-lift">${options}</select>
+      <div class="hint">Missing a lift (cleans, snatches…)? Add it to the lift library first.</div></div>
+    <div class="field"><label>Date</label><input id="ts-date" type="date" value="${todayISO()}"></div>
+    <div class="grid-3">
+      <div class="field" style="margin-bottom:6px"><label>Weight (${unit()})</label><input id="ts-w" type="number" step="any" inputmode="decimal"></div>
+      <div class="field" style="margin-bottom:6px"><label>Reps</label><input id="ts-r" type="number" inputmode="numeric"></div>
+      <div class="field" style="margin-bottom:6px"><label>In reserve</label><select id="ts-rir">${[0,1,2,3].map(v=>`<option value="${v}">${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="hint" style="margin-bottom:10px">Left reps in the tank? Count them — 155 × 7 with 1 in reserve reads as an 8-rep set.</div>
+    <div class="btn-row mt8">
+      <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTest()">Save</button>
+    </div>
+  `);
+}
+function saveTest(){
+  const liftId = $('#ts-lift').value;
+  const w = parseFloat($('#ts-w').value), r = parseInt($('#ts-r').value, 10), rir = parseInt($('#ts-rir').value, 10) || 0;
+  const date = $('#ts-date').value || todayISO();
+  if(!(w > 0) || !(r > 0)) return;
+  if(!state.testLog) state.testLog = [];
+  const weight = fromUnit(w);
+  state.testLog.push({liftId, date, weight, reps: r, rir});
+  saveState();
+  progressLiftId = liftId;
+  const e1 = nasm1RM(weight, r + rir);
+  const inCycle = state.cycle && state.cycle.lifts.some(l => l.id === liftId);
+  const meta = styleMeta();
+  let baseNote = '';
+  if(inCycle){
+    const cur = currentBase(liftId);
+    const nb = e1 * meta.tm;
+    baseNote = Math.abs(nb - cur) > 0.01
+      ? `<p style="font-size:15px">Your current ${meta.baseLabel} is ${fmtBU(cur)}; this set suggests <b>${fmtBU(nb)}</b>.</p>
+         <button class="btn btn-primary mt8" onclick="applyTestBase('${liftId}', ${e1})">Use as new base</button>`
+      : `<p style="font-size:15px">Right in line with your current ${meta.baseLabel} of ${fmtBU(cur)}.</p>`;
+  }
+  openSheet(`
+    <h2>Test set saved</h2>
+    <div class="sheet-sub">${esc(liftById(liftId).name)} · ${fmtW(weight)} ${unit()} × ${r}${rir ? ' with ' + rir + ' in reserve' : ''}</div>
+    <div class="card" style="margin-bottom:12px">
+      <div style="font-size:32px;font-weight:700">${fmtB(e1)} <span style="font-size:16px;color:var(--muted)">${unit()} e1RM</span></div>
+      <div class="card-note">NASM rep-max estimate${rir ? ' (credited as ' + (r + rir) + ' reps)' : ''}.</div>
+    </div>
+    ${baseNote}
+    <button class="btn ${baseNote.includes('applyTestBase') ? 'btn-secondary' : 'btn-primary'} mt8" onclick="closeSheet();render()">Done</button>
+  `);
+}
+function applyTestBase(liftId, e1){
+  const meta = styleMeta();
+  const cur = currentBase(liftId);
+  const nb = e1 * meta.tm;
+  state.baseHistory.push({liftId, afterWaveIdx:-1, oldBase:cur, newBase:nb, bump:nb-cur, manual:true, date:todayISO()});
+  saveState(); closeSheet(); render();
+}
+function deleteTest(idx){
+  state.testLog.splice(idx, 1);
+  saveState(); render();
+}
+
+/* single-series line chart (SVG, per dataviz method; values in display units) */
+function lineChart(series){
+  const W = 460, H = 220, P = {t:14, r:14, b:28, l:44};
+  const data = series.map(d => ({...d, dv: toUnit(d.v)}));
+  const ys = data.map(d => d.dv);
+  const ymin = Math.floor(Math.min(...ys) * 0.97), ymax = Math.ceil(Math.max(...ys) * 1.03);
+  const X = i => P.l + (data.length === 1 ? 0 : i * (W - P.l - P.r) / (data.length - 1));
+  const Y = v => P.t + (H - P.t - P.b) * (1 - (v - ymin) / (ymax - ymin || 1));
+  const pts = data.map((d,i) => [X(i), Y(d.dv)]);
+  const path = pts.map((p,i) => (i?'L':'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  let grid = '';
+  for(let i = 0; i <= 3; i++){
+    const v = ymin + (ymax - ymin) * i / 3;
+    const y = Y(v).toFixed(1);
+    grid += `<line x1="${P.l}" y1="${y}" x2="${W-P.r}" y2="${y}" stroke="#e1e0d9" stroke-width="1"/>
+      <text x="${P.l-6}" y="${+y+4}" text-anchor="end" font-size="10" fill="#898781" style="font-variant-numeric:tabular-nums">${Math.round(v)}</text>`;
+  }
+  const labIdx = [...new Set([0, Math.floor((data.length-1)/3), Math.floor(2*(data.length-1)/3), data.length-1])];
+  const xlab = labIdx.map(i =>
+    `<text x="${X(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#898781">${fmtDate(data[i].date)}</text>`).join('');
+  const dots = pts.map((p, i) =>
+    `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="${data[i].test ? '#fff' : '#2a78d6'}" stroke="${data[i].test ? '#2a78d6' : '#fff'}" stroke-width="2"/>`).join('');
+  const tipData = data.map(d => ({v: Math.round(d.dv*10)/10, date: d.date, week: d.week, cy: (d.test ? 0 : d.cycleIdx + 1), t: d.test ? 1 : 0}));
+  return `<div class="chart-wrap">
+    <div class="chart-tip" id="chartTip"></div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block"
+         onmousemove="chartHover(event, ${esc(JSON.stringify(tipData))}, ${P.l}, ${W-P.r})"
+         onmouseleave="document.getElementById('chartTip').style.display='none'">
+      ${grid}
+      <line x1="${P.l}" y1="${H-P.b}" x2="${W-P.r}" y2="${H-P.b}" stroke="#c3c2b7" stroke-width="1"/>
+      <path d="${path}" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${dots}
+      ${xlab}
+    </svg>
+  </div>`;
+}
+function chartHover(evt, data, xl, xr){
+  const svg = evt.currentTarget;
+  const rect = svg.getBoundingClientRect();
+  const fx = (evt.clientX - rect.left) / rect.width * 460;
+  const n = data.length;
+  const i = Math.max(0, Math.min(n-1, Math.round((fx - xl) / ((xr - xl) / (n-1 || 1)))));
+  const tip = document.getElementById('chartTip');
+  tip.style.display = 'block';
+  const px = (xl + i * (xr - xl) / (n-1 || 1)) / 460 * rect.width;
+  tip.style.left = px + 'px';
+  tip.style.top = '38px';
+  tip.textContent = `${data[i].t ? 'Test' : 'C' + data[i].cy + ' W' + data[i].week} · ${fmtDate(data[i].date)} — ${data[i].v} ${unit()} e1RM`;
+}
+
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+function renderSettings(){
+  const c = $('#settings-content');
+  const cy = state.cycle;
+  const meta = styleMeta();
+  let html = `<div class="card"><h2>This cycle</h2>`;
+  html += `<div class="settings-row"><span class="k">Style</span><span class="v">${meta.name}</span></div>`;
+  html += `<div class="settings-row"><span class="k">Started</span><span class="v">${fmtDate(cy.startDate)}</span></div>`;
+  for(const l of cy.lifts){
+    const lift = liftById(l.id);
+    const cur = currentBase(l.id);
+    html += `<div class="settings-row"><span class="k">${esc(lift.name)}</span>
+      <span class="v">${meta.baseLabel} ${fmtB(cur)}${Math.abs(cur - l.base) > 0.01 ? ' (started ' + fmtB(l.base) + ')' : ''}</span></div>`;
+  }
+  html += `<button class="btn-quiet mt8" onclick="updateMaxes()">Update maxes</button></div>`;
+
+  html += `<div class="card"><h2>Units</h2>
+    <div class="seg mini">
+      <button class="${unit()==='lb'?'active':''}" onclick="setUnits('lb')">Pounds (lb)</button>
+      <button class="${unit()==='kg'?'active':''}" onclick="setUnits('kg')">Kilograms (kg)</button>
+    </div>
+    <p class="card-note">Note: Loads round to ${unit()==='lb'?'kg':'lb'} plates when you switch. Per-lift rounding lives in the lift library.</p></div>`;
+
+  html += `<div class="card"><h2>Rest timer</h2>
+    <div class="settings-row"><span class="k">Auto-start after each set</span>
+      <span class="v"><button class="btn-quiet" onclick="state.settings.autoRest=!state.settings.autoRest;saveState();render()">${state.settings.autoRest ? 'On' : 'Off'}</button></span></div>
+    ${WAVES.map(w => `<div class="settings-row"><span class="k">${w} wave rest</span>
+      <span class="v"><button class="btn-quiet" onclick="cycleRest('${w}')">${(state.settings.rest[w]||REST_DEFAULTS[w])/60} min</button></span></div>`).join('')}
+    <p class="card-note">AMRAP sets get +60s automatically. Tap a value to change it.</p></div>`;
+
+  html += `<div class="card"><h2>Accessories</h2>`;
+  cy.schedule.forEach((day, di) => {
+    const mode = day.accMode === 'wave' ? 'varies by wave' : '';
+    const names = day.accMode === 'wave'
+      ? WAVES.map((w,wi) => w + ': ' + dayAccessories(day, wi).map(a=>esc(a.name)).join(', ')).join('<br>')
+      : dayAccessories(day, 0).map(a=>esc(a.name)).join('<br>') || '—';
+    html += `<div class="settings-row tappable" style="align-items:flex-start" onclick="editDayAccessories(${di})">
+      <span class="k">${esc(day.label)}${mode ? '<div class="card-note">' + mode + '</div>' : ''}</span>
+      <span class="v" style="text-align:right">${names}</span></div>`;
+  });
+  html += `<p class="card-note mt8">Tap a session to assign accessories from your library.</p></div>`;
+
+  html += `<div class="card"><h2>Libraries</h2>
+    <div class="settings-row tappable" onclick="editLiftLibrary()"><span class="k">Lift library</span><span class="v">${state.library.lifts.length} lifts ›</span></div>
+    <div class="settings-row tappable" onclick="editAccLibrary()"><span class="k">Accessory library</span><span class="v">${state.library.accessories.length} exercises ›</span></div>
+    <div class="settings-row tappable" onclick="editPlateLibrary()"><span class="k">Plate inventory</span><span class="v">${(state.library.plates||[]).reduce((n,p)=>n+(p.pairs||0),0)} pairs ›</span></div>
+  </div>`;
+
+  html += `<div class="card"><h2>Data</h2>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="exportJSON()">Back up (JSON)</button>
+      <button class="btn btn-secondary" onclick="exportCSV()">Export log (CSV)</button>
+    </div>
+    <button class="btn btn-secondary mt8" onclick="importData()">Restore from backup</button>
+    <button class="btn-danger-quiet mt8" style="width:100%" onclick="confirmNewCycle()">End cycle & start a new one</button>
+  </div>`;
+  c.innerHTML = html;
+}
+function setUnits(u){ state.settings.units = u; saveState(); render(); }
+function cycleRest(w){
+  const opts = [90, 120, 150, 180, 240, 300];
+  const cur = state.settings.rest[w] || REST_DEFAULTS[w];
+  state.settings.rest[w] = opts[(opts.indexOf(cur) + 1) % opts.length] || 120;
+  saveState(); render();
+}
+let maxCtx = null;
+function updateMaxes(){
+  const tm = styleMeta().tm;
+  maxCtx = {vals: state.cycle.lifts.map(l => fmtB(currentBase(l.id) / tm))};
+  renderMaxSheet();
+}
+function renderMaxSheet(){
+  const meta = styleMeta();
+  openSheet(`
+    <h2>Update maxes</h2>
+    <div class="sheet-sub">Everything runs from your estimated 1RM (in ${unit()}). Type a new one, or compute it from a test set.${meta.tm < 1 ? ' Your TM (90%) is derived automatically.' : ''} Mid-cycle changes apply from your next session.</div>
+    ${state.cycle.lifts.map((l, i) => {
+      const lift = liftById(l.id);
+      const e1 = parseFloat(maxCtx.vals[i]);
+      return `<div class="field"><label>${esc(lift.name)} — e1RM (${unit()})</label>
+        <input id="mx-${i}" type="number" inputmode="decimal" step="any" value="${maxCtx.vals[i]}">
+        <div class="hint">${meta.tm < 1 && e1 > 0 ? 'TM: ' + fmtNum(roundLoad(e1 * meta.tm, unit() === 'kg' ? 0.25 : 0.5)) + ' ' + unit() + ' · ' : ''}<button class="btn-quiet" style="padding:0;font-size:12px" onclick="captureMaxVals();openMaxTest(${i})">from a test set…</button></div>
+      </div>`;
+    }).join('')}
+    <div class="btn-row"><button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveMaxes()">Save</button></div>
+  `);
+}
+function captureMaxVals(){
+  state.cycle.lifts.forEach((l, i) => {
+    const el = $('#mx-' + i); if(el) maxCtx.vals[i] = el.value;
+  });
+}
+function openMaxTest(i){
+  openSheet(`
+    <h2>e1RM from a test set</h2>
+    <div class="sheet-sub">${esc(liftById(state.cycle.lifts[i].id).name)} · a recent hard set, in ${unit()}. NASM rep-max table.</div>
+    <div class="grid-3">
+      <div class="field"><label>Weight</label><input id="mt-w" type="number" step="any" inputmode="decimal"></div>
+      <div class="field"><label>Reps</label><input id="mt-r" type="number" inputmode="numeric"></div>
+      <div class="field"><label>In reserve</label><select id="mt-rir">${[0,1,2,3].map(v=>`<option value="${v}">${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="hint" style="margin-bottom:10px">Left reps in the tank? Count them — 155 × 7 with 1 in reserve reads as an 8-rep set.</div>
+    <button class="btn btn-primary" onclick="applyMaxTest(${i})">Use this</button>
+  `);
+}
+function applyMaxTest(i){
+  const w = parseFloat($('#mt-w').value), r = parseInt($('#mt-r').value, 10), rir = parseInt($('#mt-rir').value, 10) || 0;
+  if(!(w > 0) || !(r > 0)) return;
+  maxCtx.vals[i] = fmtB(nasm1RM(fromUnit(w), r + rir));
+  renderMaxSheet();
+}
+function saveMaxes(){
+  captureMaxVals();
+  const tm = styleMeta().tm;
+  state.cycle.lifts.forEach((l, i) => {
+    const e1Disp = parseFloat(maxCtx.vals[i]);
+    if(!(e1Disp > 0)) return;
+    const nb = fromUnit(e1Disp) * tm;
+    const cur = currentBase(l.id);
+    if(Math.abs(nb - cur) > 0.01)
+      state.baseHistory.push({liftId:l.id, afterWaveIdx:-1, oldBase:cur, newBase:nb, bump:nb-cur, manual:true, date:todayISO()});
+  });
+  saveState(); closeSheet(); render();
+}
+function editPlateLibrary(){
+  openSheet(`
+    <h2>Plate inventory</h2>
+    <div class="sheet-sub">Each row is a pair — one plate for each side of the bar. The calculator mixes kg and lb freely. Set pairs to 0 to remove a row.</div>
+    ${(state.library.plates||[]).map((p,i)=>`
+      <div class="grid-3" style="margin-bottom:8px">
+        <div class="field" style="margin-bottom:0"><input id="pl-v-${i}" type="number" step="any" min="0" value="${p.v}"><div class="hint">plate weight</div></div>
+        <div class="field" style="margin-bottom:0"><select id="pl-u-${i}">
+          <option value="kg" ${p.u==='kg'?'selected':''}>kg</option>
+          <option value="lb" ${p.u==='lb'?'selected':''}>lb</option>
+        </select><div class="hint">unit</div></div>
+        <div class="field" style="margin-bottom:0"><input id="pl-n-${i}" type="number" inputmode="numeric" min="0" max="6" value="${p.pairs != null ? p.pairs : 1}"><div class="hint">pairs</div></div>
+      </div>`).join('')}
+    <button class="btn-quiet" onclick="addPlateRow()">＋ Add plates</button>
+    <div class="btn-row mt8"><button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+    <button class="btn btn-primary" onclick="savePlateLibrary()">Save</button></div>
+  `);
+}
+function addPlateRow(){
+  savePlateValues(false);
+  state.library.plates.push({v:0, u:'lb', pairs:1});
+  editPlateLibrary();
+}
+function savePlateValues(filter){
+  (state.library.plates||[]).forEach((p,i)=>{
+    const el = $('#pl-v-'+i); if(!el) return;
+    p.v = parseFloat(el.value) || 0;
+    p.u = $('#pl-u-'+i).value;
+    p.pairs = Math.max(0, Math.min(6, parseInt($('#pl-n-'+i).value, 10) || 0));
+  });
+  if(filter) state.library.plates = state.library.plates.filter(p => p.v > 0 && p.pairs > 0);
+}
+function savePlateLibrary(){
+  savePlateValues(true);
+  state.library.plates.sort((a,b) => plateLbOf(b) - plateLbOf(a));
+  saveState(); closeSheet(); render();
+}
+
+/* ---------------- lift library ---------------- */
+function editLiftLibrary(){
+  openSheet(`
+    <h2>Lift library</h2>
+    <div class="sheet-sub">Rounding is per unit; +/rep is the base increase per extra AMRAP rep (Classic/Inverted; blank = 5 lower / 2.5 upper).</div>
+    ${state.library.lifts.map((l,i)=>`
+      <div class="card" style="padding:10px 12px">
+        <div class="grid-2" style="margin-bottom:8px">
+          <div class="field" style="margin-bottom:0"><label>Name</label><input id="ll-name-${i}" value="${esc(l.name)}"></div>
+          <div class="field" style="margin-bottom:0"><label>Type</label><select id="ll-half-${i}">
+            <option value="lower" ${l.bodyHalf==='lower'?'selected':''}>Lower body</option>
+            <option value="upper" ${l.bodyHalf==='upper'?'selected':''}>Upper body</option>
+          </select></div>
+        </div>
+        <div class="grid-3">
+          <div class="field" style="margin-bottom:0"><input id="ll-rlb-${i}" type="number" step="0.25" min="0.25" value="${l.roundLb}"><div class="hint">round (lb)</div></div>
+          <div class="field" style="margin-bottom:0"><input id="ll-rkg-${i}" type="number" step="0.25" min="0.25" value="${l.roundKg}"><div class="hint">round (kg)</div></div>
+          <div class="field" style="margin-bottom:0"><input id="ll-inc-${i}" type="number" step="any" value="${l.increment != null ? l.increment : ''}" placeholder="${l.bodyHalf==='lower'?5:2.5}"><div class="hint">+/rep (lb)</div></div>
+        </div>
+      </div>`).join('')}
+    <button class="btn-quiet" onclick="addLibLift()">＋ Add a lift</button>
+    <div class="btn-row mt8"><button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveLiftLibrary()">Save</button></div>
+  `);
+}
+function addLibLift(){
+  saveLiftLibraryValues();
+  state.library.lifts.push({id:'lift' + Date.now(), name:'New Lift', bodyHalf:'lower', roundLb:1, roundKg:0.5, increment:null});
+  editLiftLibrary();
+}
+function saveLiftLibraryValues(){
+  state.library.lifts.forEach((l,i)=>{
+    const nameEl = $('#ll-name-'+i); if(!nameEl) return;
+    l.name = nameEl.value.trim() || l.name;
+    l.bodyHalf = $('#ll-half-'+i).value;
+    const rlb = parseFloat($('#ll-rlb-'+i).value); l.roundLb = rlb >= 0.25 ? rlb : 1;
+    const rkg = parseFloat($('#ll-rkg-'+i).value); l.roundKg = rkg >= 0.25 ? rkg : 0.5;
+    const inc = parseFloat($('#ll-inc-'+i).value); l.increment = isNaN(inc) ? null : inc;
+  });
+}
+function saveLiftLibrary(){ saveLiftLibraryValues(); saveState(); closeSheet(); render(); }
+
+/* ---------------- accessory library ---------------- */
+function editAccLibrary(){
+  openSheet(`
+    <h2>Accessory library</h2>
+    <div class="sheet-sub">Assign accessory work to sessions from the Accessories card.</div>
+    ${state.library.accessories.map((a,i)=>`
+      <div class="card" style="padding:10px 12px">
+        <div class="field" style="margin-bottom:8px"><input id="al-name-${i}" value="${esc(a.name)}" placeholder="name"></div>
+        <div class="grid-2" style="margin-bottom:8px">
+          <div class="field" style="margin-bottom:0"><input id="al-smin-${i}" type="number" inputmode="numeric" min="1" value="${a.setsMin != null ? a.setsMin : ''}"><div class="hint">sets, min</div></div>
+          <div class="field" style="margin-bottom:0"><input id="al-smax-${i}" type="number" inputmode="numeric" min="1" value="${a.setsMax != null ? a.setsMax : ''}"><div class="hint">sets, max</div></div>
+        </div>
+        <div class="grid-2" style="margin-bottom:8px">
+          <div class="field" style="margin-bottom:0"><input id="al-rmin-${i}" type="number" inputmode="numeric" min="1" value="${a.repsMin != null ? a.repsMin : ''}"><div class="hint">reps, min</div></div>
+          <div class="field" style="margin-bottom:0"><input id="al-rmax-${i}" type="number" inputmode="numeric" min="1" value="${a.repsMax != null ? a.repsMax : ''}"><div class="hint">reps, max</div></div>
+        </div>
+        <div class="grid-2" style="margin-bottom:4px">
+          <div class="field" style="margin-bottom:0"><input id="al-pmin-${i}" type="number" inputmode="decimal" step="0.5" min="6" max="10" value="${a.rpeMin != null ? a.rpeMin : ''}"><div class="hint">RPE, min (blank = none)</div></div>
+          <div class="field" style="margin-bottom:0"><input id="al-pmax-${i}" type="number" inputmode="decimal" step="0.5" min="6" max="10" value="${a.rpeMax != null ? a.rpeMax : ''}"><div class="hint">RPE, max</div></div>
+        </div>
+        <label class="check-row" style="padding:6px 2px">
+          <input type="checkbox" id="al-side-${i}" ${a.perSide ? 'checked' : ''}>
+          <span class="c-name" style="font-size:14px">Per side (unilateral)</span>
+        </label>
+      </div>`).join('')}
+    <button class="btn-quiet" onclick="addLibAcc()">＋ Add an accessory</button>
+    <div class="btn-row mt8"><button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+    <button class="btn btn-primary" onclick="saveAccLibrary()">Save</button></div>
+  `);
+}
+function addLibAcc(){
+  saveAccLibraryValues();
+  state.library.accessories.push({id:'acc' + Date.now(), name:'', setsMin:2, setsMax:3, repsMin:6, repsMax:8, perSide:true, rpeMin:7, rpeMax:8});
+  editAccLibrary();
+}
+function saveAccLibraryValues(){
+  state.library.accessories.forEach((a,i)=>{
+    const el = $('#al-name-'+i); if(!el) return;
+    a.name = el.value.trim();
+    const smin = parseInt($('#al-smin-'+i).value, 10), smax = parseInt($('#al-smax-'+i).value, 10);
+    const rmin = parseInt($('#al-rmin-'+i).value, 10), rmax = parseInt($('#al-rmax-'+i).value, 10);
+    const pmin = parseFloat($('#al-pmin-'+i).value), pmax = parseFloat($('#al-pmax-'+i).value);
+    a.setsMin = smin > 0 ? smin : 1;
+    a.setsMax = smax >= a.setsMin ? smax : a.setsMin;
+    a.repsMin = rmin > 0 ? rmin : 1;
+    a.repsMax = rmax >= a.repsMin ? rmax : a.repsMin;
+    a.rpeMin = !isNaN(pmin) ? pmin : (!isNaN(pmax) ? pmax : null);
+    a.rpeMax = a.rpeMin != null ? (!isNaN(pmax) && pmax >= a.rpeMin ? pmax : a.rpeMin) : null;
+    a.perSide = $('#al-side-'+i).checked;
+    delete a.legacyRx; delete a.rx;
+  });
+  state.library.accessories = state.library.accessories.filter(a => a.name);
+}
+function saveAccLibrary(){ saveAccLibraryValues(); saveState(); closeSheet(); render(); }
+
+/* ---------------- accessory assignment ---------------- */
+let accAssign = {day:0, wave:0};
+function editDayAccessories(di){
+  accAssign = {day:di, wave:0};
+  renderAccAssign();
+}
+function renderAccAssign(){
+  const day = state.cycle.schedule[accAssign.day];
+  const isWave = day.accMode === 'wave';
+  const ids = isWave ? ((day.accByWave && day.accByWave[accAssign.wave]) || []) : (day.accIds || []);
+  openSheet(`
+    <h2>${esc(day.label)} accessories</h2>
+    <div class="sheet-sub">Tip: Keep accessories stable within a cycle (or at minimum, waves) so progress is measurable; rotate between cycles.</div>
+    <div class="seg mini">
+      <button class="${!isWave?'active':''}" onclick="setAccMode(${accAssign.day},'cycle')">Same all cycle</button>
+      <button class="${isWave?'active':''}" onclick="setAccMode(${accAssign.day},'wave')">Varies by wave</button>
+    </div>
+    ${isWave ? `<div class="seg mini">${WAVES.map((w,wi)=>`<button class="${accAssign.wave===wi?'active':''}" onclick="saveAccChecks();accAssign.wave=${wi};renderAccAssign()">${w}</button>`).join('')}</div>` : ''}
+    <div id="accChecks">
+    ${state.library.accessories.map(a => `
+      <label class="check-row">
+        <input type="checkbox" data-acc="${a.id}" ${ids.includes(a.id)?'checked':''}>
+        <span><span class="c-name">${esc(a.name)}</span><br><span class="c-rx">${esc(accRx(a))}</span></span>
+      </label>`).join('')}
+    </div>
+    <button class="btn-quiet" onclick="saveAccChecks();closeSheet();editAccLibrary()">Manage library…</button>
+    <div class="btn-row mt8">
+      <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAccChecks();saveState();closeSheet();render()">Save</button>
+    </div>
+  `);
+}
+function setAccMode(di, mode){
+  saveAccChecks();
+  const day = state.cycle.schedule[di];
+  if(mode === 'wave' && day.accMode !== 'wave'){
+    day.accMode = 'wave';
+    day.accByWave = day.accByWave || {};
+    for(let wi = 0; wi < 4; wi++) day.accByWave[wi] = day.accByWave[wi] || [...(day.accIds||[])];
+  } else if(mode === 'cycle'){
+    day.accMode = 'cycle';
+  }
+  renderAccAssign();
+}
+function saveAccChecks(){
+  const box = document.getElementById('accChecks');
+  if(!box) return;
+  const ids = [...box.querySelectorAll('input[type=checkbox]')].filter(c=>c.checked).map(c=>c.dataset.acc);
+  const day = state.cycle.schedule[accAssign.day];
+  if(day.accMode === 'wave'){ day.accByWave = day.accByWave || {}; day.accByWave[accAssign.wave] = ids; }
+  else day.accIds = ids;
+}
+
+/* ---------------- export / import ---------------- */
+function download(name, text, mime){
+  const blob = new Blob([text], {type: mime});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function exportJSON(){
+  download('juggernaut-backup-' + todayISO() + '.json', JSON.stringify(state, null, 1), 'application/json');
+}
+function exportCSV(){
+  const rows = [['cycle','date','week','wave','phase','session','type','exercise','set','target_reps','planned_lb','weight_lb','weight_kg','reps','rpe','amrap','e1rm_lb']];
+  const cycles = [...state.pastCycles.map(pc => pc), {cycle: state.cycle, log: state.log}];
+  cycles.forEach((cy, ci) => {
+    for(const e of cy.log){
+      const name = e.type === 'main'
+        ? ((state.library.lifts.find(l=>l.id===e.liftId)||{}).name || e.liftId)
+        : (e.accName || (libAcc(e.accId)||{}).name || 'accessory');
+      rows.push([
+        ci + 1, e.date || '', e.week || '', e.wave || '', WEEK_NAMES[e.weekInWave] || '',
+        e.sessionKey || '', e.type, name, e.setNo || '', e.plannedReps || '',
+        e.plannedLoad ? Math.round(e.plannedLoad*100)/100 : '',
+        e.weight ? Math.round(e.weight*100)/100 : '',
+        e.weight ? Math.round(e.weight/LB_PER_KG*100)/100 : '',
+        e.reps || '', e.rpe || '', e.amrap ? 1 : 0,
+        (e.type==='main' && e.weight && e.reps) ? Math.round(nasm1RM(e.weight,e.reps)*10)/10 : '',
+      ]);
+    }
+  });
+  (state.testLog || []).forEach(t => {
+    const name = (state.library.lifts.find(l => l.id === t.liftId) || {}).name || t.liftId;
+    rows.push(['', t.date || '', '', '', '', '', 'test', name, '', '', '',
+      Math.round(t.weight*100)/100, Math.round(t.weight/LB_PER_KG*100)/100,
+      t.reps || '', '', 0, Math.round(nasm1RM(t.weight, (t.reps||0) + (t.rir||0))*10)/10]);
+  });
+  const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g,'""') + '"' : v).join(',')).join('\n');
+  download('juggernaut-log-' + todayISO() + '.csv', csv, 'text/csv');
+}
+function importData(){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = () => {
+    const f = inp.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try{
+        const data = JSON.parse(r.result);
+        if(!data.version || !data.settings) throw new Error('bad file');
+        state = migrate(data); saveState(); render();
+        openSheet(`<h2>Restored ✓</h2><div class="sheet-sub">Your data has been loaded.</div>
+          <button class="btn btn-primary" onclick="closeSheet()">OK</button>`);
+      }catch(e){
+        openSheet(`<h2>Couldn't read that file</h2><div class="sheet-sub">It doesn't look like a Juggernaut backup.</div>
+          <button class="btn btn-primary" onclick="closeSheet()">OK</button>`);
+      }
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+function confirmNewCycle(){
+  const done = Object.keys(state.completedSessions).length;
+  const total = allSessions().length;
+  const incomplete = done < total;
+  openSheet(`
+    <h2>End this cycle?</h2>
+    <div class="sheet-sub">${incomplete ? 'Only ' + done + ' of ' + total + ' sessions are logged.' : 'All ' + total + ' sessions logged — nice work.'}</div>
+    <button class="btn btn-primary" onclick="closeSheet();startNewCycleFlow()">Archive & start new</button>
+    <p class="card-note center" style="margin:6px 0 14px">${incomplete ? 'Archiving saves it to Progress as-is, gaps included, and pre-fills the wizard with your latest numbers.' : 'Saves it to Progress and pre-fills the wizard with your latest numbers.'}</p>
+    <button class="btn btn-secondary" onclick="confirmDiscardCycle()">Discard this cycle</button>
+    <p class="card-note center" style="margin:6px 0 14px">Deletes this cycle's log entirely — nothing is saved to Progress. For experiments and false starts.</p>
+    <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+  `);
+}
+function confirmDiscardCycle(){
+  openSheet(`
+    <h2>Discard this cycle?</h2>
+    <div class="sheet-sub">Its sessions, logs, and base changes are deleted for good. Your libraries, test sets, and past cycles are untouched.</div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeSheet()">Keep it</button>
+      <button class="btn btn-primary" style="background:var(--crit)" onclick="closeSheet();discardCycleFlow()">Discard</button>
+    </div>
+  `);
+}
+function discardCycleFlow(){
+  const prefill = state.cycle ? cyclePrefill() : null;
+  state.cycle = null; state.log = []; state.baseHistory = []; state.completedSessions = {};
+  saveState();
+  showSetup(prefill);
+}
+function cyclePrefill(){
+  const tm = styleMeta().tm;
+  return {
+    slots: state.cycle.lifts.map(l => ({id: l.id, e1rm: currentBase(l.id) / tm})),
+    accSel: state.cycle.schedule.map(day => dayAccessories(day, 0).map(a => a.id)),
+  };
+}
+function startNewCycleFlow(){
+  let prefill = null;
+  if(state.cycle){
+    prefill = cyclePrefill();
+    state.pastCycles.push({cycle: state.cycle, log: state.log, baseHistory: state.baseHistory,
+      completedSessions: state.completedSessions, endedAt: todayISO()});
+  }
+  state.cycle = null; state.log = []; state.baseHistory = []; state.completedSessions = {};
+  saveState();
+  showSetup(prefill);
+}
+
+/* ============================================================
+   SETUP WIZARD
+   ============================================================ */
+let wizard = null;
+function showSetup(prefill){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $('#screen-setup').classList.add('active');
+  const defaults = ['dl','ohp','fsq','row'];
+  const slots = (prefill && prefill.slots) || defaults.map(id => ({id, e1rm: ''}));
+  const accSel = (prefill && prefill.accSel) || [['a1','a3'], ['a4','a6']];
+  wizard = {
+    step: 1,
+    style: 'classic',
+    startDate: todayISO(),
+    slots: slots.map(s => ({...s})),
+    accSel: accSel.map(ids => ids.filter(id => libAcc(id))),
+  };
+  renderSetup();
+}
+function renderSetup(){
+  $('#setup-step-label').textContent = 'Step ' + wizard.step + ' of 3';
+  const c = $('#setup-content');
+  if(wizard.step === 1){
+    c.innerHTML = `
+      <div class="card"><h2>Welcome 👋</h2>
+      <p class="card-note">A Juggernaut cycle is 16 weeks: four waves (10s → 8s → 5s → 3s), each ending in an AMRAP that earns your next wave's numbers. Two sessions a week. Pick your approach:</p></div>
+      ${Object.entries(STYLES).map(([k,s]) => `
+        <button class="style-opt ${wizard.style===k?'sel':''}" onclick="wizard.style='${k}';renderSetup()">
+          <div class="s-name">${s.name}</div>
+          <div class="s-desc">${s.desc}</div>
+        </button>`).join('')}
+      <div class="card mt8">
+        <div class="grid-2">
+          <div class="field" style="margin-bottom:0"><label>Cycle start date</label>
+            <input id="wz-date" type="date" value="${wizard.startDate}"></div>
+          <div class="field" style="margin-bottom:0"><label>Units</label>
+            <select id="wz-units">
+              <option value="lb" ${unit()==='lb'?'selected':''}>Pounds (lb)</option>
+              <option value="kg" ${unit()==='kg'?'selected':''}>Kilograms (kg)</option>
+            </select></div>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="wizardNext1()">Next: your lifts</button>`;
+  }
+  if(wizard.step === 2){
+    const meta = STYLES[wizard.style];
+    c.innerHTML = `
+      <div class="card"><h2>Lifts & maxes · ${meta.name}</h2>
+      <p class="card-note">Pick each lift from your library (or add a new one). Enter your estimated 1RM in ${unit()}, or calculate it from a recent hard set.${meta.tm < 1 ? ' Your Training Max (90%) is computed automatically.' : ' Percentages run directly from this number.'}</p></div>
+      ${wizard.slots.map((s,i)=>{
+        const e1 = parseFloat(s.e1rm);
+        return `
+        <div class="card">
+          <div class="grid-2">
+            <div class="field"><label>Lift ${i+1}</label>
+              <select id="wz-lift-${i}" onchange="slotLiftChange(${i})">
+                ${state.library.lifts.map(l => `<option value="${l.id}" ${s.id===l.id?'selected':''}>${esc(l.name)}</option>`).join('')}
+                <option value="__new">＋ Add new lift…</option>
+              </select></div>
+            <div class="field"><label>Estimated 1RM (${unit()})</label>
+              <input id="wz-max-${i}" type="number" step="any" inputmode="decimal" value="${s.e1rm ? fmtNum(toUnit(e1)) : ''}" placeholder="e.g. 150"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <button class="btn-quiet" style="padding:4px 0" onclick="testCalc(${i})">Calculate from a test set…</button>
+            ${meta.tm < 1 && e1 > 0 ? `<span class="card-note">TM: ${fmtB(e1 * meta.tm)} ${unit()}</span>` : ''}
+          </div>
+        </div>`;}).join('')}
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="captureSlots();wizard.step=1;renderSetup()">Back</button>
+        <button class="btn btn-primary" onclick="wizardNext2()">Next: schedule</button>
+      </div>`;
+  }
+  if(wizard.step === 3){
+    const names = wizard.slots.map(s => (libLift(s.id)||{}).name || '?');
+    c.innerHTML = `
+      <div class="card"><h2>Weekly sessions</h2>
+      <p class="card-note">Two sessions per week.</p>
+        <div class="settings-row"><span class="k">Session 1</span><span class="v">${esc(names[0])} + ${esc(names[1])}</span></div>
+        <div class="settings-row"><span class="k">Session 2</span><span class="v">${esc(names[2])} + ${esc(names[3])}</span></div>
+      </div>
+      <div class="card"><h2>Accessories</h2>
+      <p class="card-note">Starting assignment (editable in Settings):</p>
+        ${[0, 1].map(si => `
+          <div style="font-weight:650;font-size:14px;margin:${si ? 12 : 6}px 2px 2px">Session ${si + 1}</div>
+          ${state.library.accessories.map(a => `
+            <label class="check-row">
+              <input type="checkbox" data-wzacc="${si}" data-acc="${a.id}" ${wizard.accSel[si].includes(a.id) ? 'checked' : ''}>
+              <span><span class="c-name">${esc(a.name)}</span><br><span class="c-rx">${esc(accRx(a))}</span></span>
+            </label>`).join('')}
+        `).join('')}
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="captureWizardAccs();wizard.step=2;renderSetup()">Back</button>
+        <button class="btn btn-primary" onclick="finishSetup()">Start the cycle</button>
+      </div>`;
+  }
+  window.scrollTo(0,0);
+}
+function wizardNext1(){
+  wizard.startDate = $('#wz-date').value || todayISO();
+  state.settings.units = $('#wz-units').value;
+  saveState();
+  wizard.step = 2; renderSetup();
+}
+function captureSlots(){
+  wizard.slots.forEach((s,i)=>{
+    const sel = $('#wz-lift-'+i); if(!sel) return;
+    if(sel.value !== '__new') s.id = sel.value;
+    const v = parseFloat($('#wz-max-'+i).value);
+    s.e1rm = v > 0 ? fromUnit(v) : '';
+  });
+}
+function slotLiftChange(i){
+  const sel = $('#wz-lift-'+i);
+  if(sel.value === '__new'){
+    captureSlots();
+    openSheet(`
+      <h2>New lift</h2>
+      <div class="grid-2">
+        <div class="field"><label>Name</label><input id="nl-name" placeholder="e.g. Back Squat"></div>
+        <div class="field"><label>Type</label><select id="nl-half">
+          <option value="lower">Lower body</option><option value="upper">Upper body</option>
+        </select></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="closeSheet();renderSetup()">Cancel</button>
+        <button class="btn btn-primary" onclick="createLiftForSlot(${i})">Add</button>
+      </div>`);
+  } else {
+    captureSlots();
+  }
+}
+function createLiftForSlot(i){
+  const name = $('#nl-name').value.trim();
+  if(!name) return;
+  const id = 'lift' + Date.now();
+  state.library.lifts.push({id, name, bodyHalf: $('#nl-half').value, roundLb:1, roundKg:0.5, increment:null});
+  saveState();
+  wizard.slots[i].id = id;
+  closeSheet(); renderSetup();
+}
+function testCalc(i){
+  captureSlots();
+  openSheet(`
+    <h2>Estimated 1RM from a test set</h2>
+    <div class="sheet-sub">Enter a recent hard set (in ${unit()}); e1RM via the NASM rep-max table.</div>
+    <div class="grid-3">
+      <div class="field"><label>Weight (${unit()})</label><input id="tc-w" type="number" step="any" inputmode="decimal"></div>
+      <div class="field"><label>Reps</label><input id="tc-r" type="number" inputmode="numeric"></div>
+      <div class="field"><label>In reserve</label><select id="tc-rir">${[0,1,2,3].map(v=>`<option value="${v}">${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="hint" style="margin-bottom:10px">Left reps in the tank? Count them — 155 × 7 with 1 in reserve reads as an 8-rep set.</div>
+    <button class="btn btn-primary" onclick="applyTestCalc(${i})">Use this</button>
+  `);
+}
+function applyTestCalc(i){
+  const w = parseFloat($('#tc-w').value), r = parseInt($('#tc-r').value,10), rir = parseInt($('#tc-rir').value,10) || 0;
+  if(!(w>0) || !(r>0)) return;
+  wizard.slots[i].e1rm = nasm1RM(fromUnit(w), r + rir);
+  closeSheet(); renderSetup();
+}
+function wizardNext2(){
+  captureSlots();
+  let ok = true;
+  wizard.slots.forEach((s,i)=>{
+    if(!(parseFloat(s.e1rm) > 0)){ ok = false; const el = $('#wz-max-'+i); if(el) el.style.borderColor = 'var(--crit)'; }
+  });
+  const ids = wizard.slots.map(s=>s.id);
+  if(new Set(ids).size !== ids.length){ ok = false; alert('Each slot needs a different lift.'); }
+  if(!ok) return;
+  wizard.step = 3; renderSetup();
+}
+function captureWizardAccs(){
+  const boxes = [...document.querySelectorAll('input[data-wzacc]')];
+  if(!boxes.length) return;
+  wizard.accSel = [0, 1].map(si =>
+    boxes.filter(b => b.dataset.wzacc === String(si) && b.checked).map(b => b.dataset.acc));
+}
+function finishSetup(){
+  captureWizardAccs();
+  const meta = STYLES[wizard.style];
+  const lifts = wizard.slots.map(s => ({id: s.id, base: parseFloat(s.e1rm) * meta.tm}));
+  const names = wizard.slots.map(s => (libLift(s.id)||{}).name || '?');
+  state.cycle = {
+    style: wizard.style,
+    startDate: wizard.startDate,
+    lifts,
+    schedule: [
+      {label:'Session 1 · ' + shortName(names[0]) + ' + ' + shortName(names[1]),
+       liftIds:[lifts[0].id, lifts[1].id], accMode:'cycle', accIds:[...wizard.accSel[0]]},
+      {label:'Session 2 · ' + shortName(names[2]) + ' + ' + shortName(names[3]),
+       liftIds:[lifts[2].id, lifts[3].id], accMode:'cycle', accIds:[...wizard.accSel[1]]},
+    ],
+  };
+  saveState();
+  nav('today');
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+let state = loadState();
+if(!state) state = defaultState();
+if(!state.library) state.library = defaultLibrary();
+if(!state.cycle){ showSetup(); } else { nav('today'); }
+</script>
+</body>
+</html>

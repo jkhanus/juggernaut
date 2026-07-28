@@ -107,6 +107,19 @@
   #timerBar .t-label{flex:1; font-size:13px; color:#c3c2b7;}
   #timerBar button{color:#fff; font-weight:650; font-size:14px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,.14);}
   #timerBar.done-flash{animation:flash 1s ease infinite;}
+  details.pc{border-top:1px solid var(--hairline); padding:4px 0;}
+  details.pc:first-of-type{border-top:none;}
+  details.pc > summary{cursor:pointer; padding:8px 0; font-weight:600; font-size:14px; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  details.pc > summary::-webkit-details-marker{display:none;}
+  details.pc > summary::after{content:'›'; color:var(--muted); transform:rotate(90deg); transition:transform .15s; flex:none;}
+  details.pc[open] > summary::after{transform:rotate(-90deg);}
+  details.pc .pc-sub{color:var(--muted); font-size:12px; font-weight:400;}
+  details.pc-s{margin:2px 0 8px; padding:6px 8px; background:rgba(127,127,127,.06); border-radius:8px;}
+  details.pc-s > summary{cursor:pointer; font-size:13px; font-weight:600; list-style:none;}
+  details.pc-s > summary::-webkit-details-marker{display:none;}
+  .pc-ex{font-size:13px; padding:4px 0 0 8px;}
+  .pc-ex b{font-weight:600;}
+  .pc-ex .sets{color:var(--muted); font-variant-numeric:tabular-nums;}
   @keyframes flash{0%,100%{background:var(--ink);}50%{background:var(--good-text);}}
 
   .field{margin-bottom:12px;}
@@ -311,6 +324,8 @@ function migrate(s){
   if(s.version === 2) s = migrateV2(s);
   if(s.version === 3) s = migrateV3(s);
   if(!s.settings.barPrefs) s.settings.barPrefs = {};
+  if(s.settings.timerSound == null) s.settings.timerSound = true;
+  if(s.settings.lastBackup === undefined) s.settings.lastBackup = null;
   return s;
 }
 /* v3 -> v4: plate inventory becomes an editable library; test-set log appears;
@@ -762,46 +777,75 @@ function prFor(liftId){
   return best;
 }
 
-/* ---------------- rest timer ---------------- */
+/* ---------------- rest timer ----------------
+   Wall-clock based: we store the absolute END time and always compute what's
+   left from the real clock. iOS suspends JS when the app leaves the screen,
+   so tick-counting drifts; this survives backgrounding — on return (via the
+   visibility/pageshow/focus hooks below) the display snaps to the truth, and
+   if rest finished while away we show "go!" + chime from the moment back. */
 const REST_DEFAULTS = {'10s':120, '8s':150, '5s':180, '3s':240};
-let timer = {left:0, total:0, running:false, iv:null};
+let timer = {endsAt:0, running:false, done:false, iv:null, hideTo:null};
 function restDuration(wave, isAmrap){
   const d = (state.settings.rest && state.settings.rest[wave]) || REST_DEFAULTS[wave];
   return d + (isAmrap ? 60 : 0);
 }
 function startRest(seconds, label){
-  clearInterval(timer.iv);
-  timer.left = seconds; timer.total = seconds; timer.running = true;
+  clearInterval(timer.iv); clearTimeout(timer.hideTo);
+  timer.endsAt = Date.now() + seconds * 1000;
+  timer.running = true; timer.done = false;
+  unlockAudio(); /* the tap that started rest is our chance to enable sound on iOS */
   const bar = document.getElementById('timerBar');
   bar.classList.add('show'); bar.classList.remove('done-flash');
   document.getElementById('timerLabel').textContent = label || 'Rest';
-  renderTimer();
-  timer.iv = setInterval(() => {
-    timer.left--;
-    if(timer.left <= 0){
-      clearInterval(timer.iv); timer.left = 0; timer.running = false;
-      renderTimer();
-      bar.classList.add('done-flash');
-      document.getElementById('timerLabel').textContent = 'Rest complete — go!';
-      chime();
-      setTimeout(hideTimer, 8000);
-      return;
-    }
-    renderTimer();
-  }, 1000);
+  tickTimer();
+  timer.iv = setInterval(tickTimer, 250);
 }
-function renderTimer(){
-  const m = Math.floor(timer.left / 60), s = timer.left % 60;
+function timerLeft(){ return Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000)); }
+function tickTimer(){
+  if(!timer.running) return;
+  const left = timerLeft();
+  renderTimer(left);
+  if(left <= 0) finishTimer();
+}
+function finishTimer(){
+  clearInterval(timer.iv);
+  timer.running = false; timer.done = true;
+  renderTimer(0);
+  const bar = document.getElementById('timerBar');
+  bar.classList.add('done-flash');
+  document.getElementById('timerLabel').textContent = 'Rest complete — go!';
+  chime();
+  timer.hideTo = setTimeout(hideTimer, 8000);
+}
+function timerCatchUp(){ if(timer.running) tickTimer(); }
+document.addEventListener('visibilitychange', () => { if(!document.hidden) timerCatchUp(); });
+window.addEventListener('pageshow', timerCatchUp);
+window.addEventListener('focus', timerCatchUp);
+function renderTimer(left){
+  const m = Math.floor(left / 60), s = left % 60;
   document.getElementById('timerCount').textContent = m + ':' + String(s).padStart(2,'0');
 }
 function hideTimer(){
-  clearInterval(timer.iv); timer.running = false;
+  clearInterval(timer.iv); clearTimeout(timer.hideTo);
+  timer.running = false; timer.done = false;
   document.getElementById('timerBar').classList.remove('show','done-flash');
 }
-function chime(){
-  try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+/* Shared AudioContext, unlocked by a user gesture (iOS requirement).
+   The old per-completion context started suspended, so the chime was silent. */
+let audioCtx = null;
+function unlockAudio(){
+  if(state.settings.timerSound === false) return;
   try{
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+  }catch(e){}
+}
+function chime(){
+  if(state.settings.timerSound === false) return;
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const ctx = audioCtx;
     [0, .25, .5].forEach((t, i) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.connect(g); g.connect(ctx.destination);
@@ -815,7 +859,7 @@ function chime(){
 }
 document.getElementById('timerAdd').addEventListener('click', () => {
   if(!timer.running){ startRest(30, 'Rest'); return; }
-  timer.left += 30; renderTimer();
+  timer.endsAt += 30 * 1000; tickTimer();
 });
 document.getElementById('timerSkip').addEventListener('click', hideTimer);
 
@@ -838,7 +882,7 @@ function defaultLibrary(){
 function defaultState(){
   return {
     version: 4,
-    settings: {units:'lb', autoRest:true, rest:{...REST_DEFAULTS}, barPrefs:{}},
+    settings: {units:'lb', autoRest:true, timerSound:true, rest:{...REST_DEFAULTS}, barPrefs:{}, lastBackup:null},
     library: defaultLibrary(),
     cycle: null,
     completedSessions: {},
@@ -1349,8 +1393,106 @@ function renderProgress(){
     html += `</table>`;
   }
   html += `</div>`;
+
+  if(state.pastCycles.length){
+    html += `<div class="card"><h2>Past cycles</h2>` +
+      state.pastCycles.map((pc, pi) => pastCycleHTML(pc, pi)).join('') + `</div>`;
+  }
   c.innerHTML = html;
 }
+
+/* ---------------- past cycles browser ---------------- */
+function pcEndBase(pc, liftId){
+  const l = (pc.cycle.lifts || []).find(x => x.id === liftId);
+  let b = l ? l.base : 0;
+  (pc.baseHistory || []).forEach(ev => { if(ev.liftId === liftId) b = ev.newBase; });
+  return b;
+}
+function pcLiftName(e){
+  return e.type === 'main'
+    ? ((libLift(e.liftId) || {}).name || e.liftId)
+    : (e.accName || (libAcc(e.accId) || {}).name || 'accessory');
+}
+function pastCycleHTML(pc, pi){
+  const meta = STYLES[pc.cycle.style] || STYLES.classic;
+  const done = Object.keys(pc.completedSessions || {}).length;
+  const total = 16 * (pc.cycle.schedule || []).length;
+  let inner = '';
+
+  /* per-lift summary: base start → end, best e1RM logged in this cycle */
+  inner += `<table class="data-table"><tr><th>Lift</th><th>${meta.baseLabel}</th><th>Best e1RM</th></tr>`;
+  for(const l of (pc.cycle.lifts || [])){
+    const name = (libLift(l.id) || {name:l.id}).name;
+    const endB = pcEndBase(pc, l.id);
+    const moved = Math.abs(endB - l.base) > 0.01;
+    let best = null;
+    for(const e of (pc.log || []))
+      if(e.type === 'main' && e.liftId === l.id && e.weight && e.reps){
+        const v = nasm1RM(e.weight, e.reps);
+        if(!best || v > best) best = v;
+      }
+    inner += `<tr><td>${esc(shortName(name))}</td>
+      <td>${fmtB(l.base)}${moved ? ' → <b>' + fmtB(endB) + '</b>' : ' (held)'}</td>
+      <td>${best ? fmtB(best) + ' ' + unit() : '—'}</td></tr>`;
+  }
+  inner += `</table>`;
+
+  /* AMRAPs across the cycle */
+  const amraps = (pc.log || []).filter(e => e.type === 'main' && e.amrap)
+    .sort((a,b) => a.date < b.date ? -1 : 1);
+  if(amraps.length){
+    inner += `<table class="data-table" style="margin-top:10px"><tr><th>AMRAP</th><th>Wave</th><th>Set</th><th>${meta.baseLabel}</th></tr>`;
+    for(const a of amraps){
+      const ev = (pc.baseHistory || []).find(ev => ev.liftId === a.liftId && !ev.manual
+        && Math.abs((ev.amrapWeight || 0) - a.weight) < 0.01 && ev.amrapReps === a.reps);
+      inner += `<tr><td>${esc(shortName(pcLiftName(a)))} · ${fmtDate(a.date)}</td><td>${a.wave || ''}</td>
+        <td>${fmtW(a.weight)} × ${a.reps}</td>
+        <td>${ev ? fmtB(ev.oldBase) + '→' + fmtB(ev.newBase) : 'held'}</td></tr>`;
+    }
+    inner += `</table>`;
+  }
+
+  /* session-by-session log, accessories included */
+  const bySess = {};
+  (pc.log || []).forEach(e => { (bySess[e.sessionKey] = bySess[e.sessionKey] || []).push(e); });
+  const keys = Object.keys(bySess).sort((a,b) => {
+    const [wa,da] = a.split('-').map(Number), [wb,db] = b.split('-').map(Number);
+    return (wa - wb) || (da - db);
+  });
+  if(keys.length){
+    let sessHtml = '';
+    for(const k of keys){
+      const entries = bySess[k];
+      const week = parseInt(k, 10) || 0;
+      const di = parseInt(k.split('-')[1], 10) || 0;
+      const waveIdx = Math.max(0, Math.min(3, Math.floor((week - 1) / 4)));
+      const weekInWave = ((week - 1) % 4) + 1;
+      const day = (pc.cycle.schedule || [])[di];
+      const date = (entries.find(e => e.date) || {}).date;
+      const groups = [];
+      for(const e of entries){
+        const gk = e.type + '|' + (e.liftId || e.accId || '');
+        let g = groups.find(x => x.key === gk);
+        if(!g){ g = {key:gk, name:pcLiftName(e), sets:[]}; groups.push(g); }
+        g.sets.push(e);
+      }
+      let lines = '';
+      for(const g of groups){
+        g.sets.sort((a,b) => (a.setNo || 0) - (b.setNo || 0));
+        const setsTxt = g.sets.map(e =>
+          (e.weight ? fmtW(e.weight) : '—') + '×' + (e.reps || '—')
+          + (e.amrap ? ' AMRAP' : '') + (e.rpe ? ' @' + e.rpe : '')).join(' · ');
+        lines += `<div class="pc-ex"><b>${esc(g.name)}</b>: <span class="sets">${setsTxt}</span></div>`;
+      }
+      sessHtml += `<details class="pc-s"><summary>W${week} · ${WAVES[waveIdx]} · ${WEEK_NAMES[weekInWave] || ''}${date ? ' · ' + fmtDate(date) : ''}${day ? ' — ' + esc(day.label) : ''}</summary>${lines}</details>`;
+    }
+    inner += `<details class="pc-s" style="margin-top:10px"><summary>Session log (${keys.length} session${keys.length === 1 ? '' : 's'})</summary>${sessHtml}</details>`;
+  }
+
+  return `<details class="pc"><summary><span>Cycle ${pi + 1} · ${meta.name}
+    <div class="pc-sub">${fmtDate(pc.cycle.startDate)} – ${fmtDate(pc.endedAt)} · ${done}/${total || '?'} sessions logged</div></span></summary>${inner}</details>`;
+}
+
 function openTestSheet(){
   const options = state.library.lifts.map(l =>
     `<option value="${l.id}" ${l.id===progressLiftId?'selected':''}>${esc(l.name)}</option>`).join('');
@@ -1495,9 +1637,11 @@ function renderSettings(){
   html += `<div class="card"><h2>Rest timer</h2>
     <div class="settings-row"><span class="k">Auto-start after each set</span>
       <span class="v"><button class="btn-quiet" onclick="state.settings.autoRest=!state.settings.autoRest;saveState();render()">${state.settings.autoRest ? 'On' : 'Off'}</button></span></div>
+    <div class="settings-row"><span class="k">Sound when complete</span>
+      <span class="v"><button class="btn-quiet" onclick="state.settings.timerSound=(state.settings.timerSound===false);saveState();render()">${state.settings.timerSound !== false ? 'On' : 'Off'}</button></span></div>
     ${WAVES.map(w => `<div class="settings-row"><span class="k">${w} wave rest</span>
       <span class="v"><button class="btn-quiet" onclick="cycleRest('${w}')">${(state.settings.rest[w]||REST_DEFAULTS[w])/60} min</button></span></div>`).join('')}
-    <p class="card-note">AMRAP sets get +60s automatically. Tap a value to change it.</p></div>`;
+    <p class="card-note">AMRAP sets get +60s automatically. Tap a value to change it. The chime follows your phone's ring/silent switch.</p></div>`;
 
   html += `<div class="card"><h2>Accessories</h2>`;
   cy.schedule.forEach((day, di) => {
@@ -1522,6 +1666,7 @@ function renderSettings(){
       <button class="btn btn-secondary" onclick="exportJSON()">Back up (JSON)</button>
       <button class="btn btn-secondary" onclick="exportCSV()">Export log (CSV)</button>
     </div>
+    <p class="card-note" style="margin-top:8px">${lastBackupLine()}</p>
     <button class="btn btn-secondary mt8" onclick="importData()">Restore from backup</button>
     <button class="btn-danger-quiet mt8" style="width:100%" onclick="confirmNewCycle()">End cycle & start a new one</button>
   </div>`;
@@ -1792,7 +1937,18 @@ function download(name, text, mime){
   URL.revokeObjectURL(a.href);
 }
 function exportJSON(){
+  state.settings.lastBackup = todayISO();
+  saveState();
   download('juggernaut-backup-' + todayISO() + '.json', JSON.stringify(state, null, 1), 'application/json');
+  render();
+}
+function lastBackupLine(){
+  const lb = state.settings.lastBackup;
+  if(!lb) return 'Last backup: never — a JSON backup is your safety net if the phone or app data is ever lost.';
+  const [y,m,d] = lb.split('-').map(Number);
+  const days = Math.round((new Date().setHours(0,0,0,0) - new Date(y, m-1, d).getTime()) / 86400000);
+  const when = days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago (' + fmtDate(lb) + ')';
+  return 'Last backup: ' + when + '.';
 }
 function exportCSV(){
   const rows = [['cycle','date','week','wave','phase','session','type','exercise','set','target_reps','planned_lb','weight_lb','weight_kg','reps','rpe','amrap','e1rm_lb']];

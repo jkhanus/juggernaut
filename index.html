@@ -294,7 +294,7 @@
 <script>
 'use strict';
 /* ============================================================
-   Juggernaut — personal training cycle tracker (v4)
+   Juggernaut — personal training cycle tracker (v5)
    Built for Julie · Classic / Inverted / Intensified
    All weights stored internally in lb; displayed in lb or kg.
    ============================================================ */
@@ -323,9 +323,27 @@ function migrate(s){
   if(s.version === 1) s = migrateV1(s);
   if(s.version === 2) s = migrateV2(s);
   if(s.version === 3) s = migrateV3(s);
+  if(s.version === 4) s = migrateV4(s);
   if(!s.settings.barPrefs) s.settings.barPrefs = {};
   if(s.settings.timerSound == null) s.settings.timerSound = true;
   if(s.settings.lastBackup === undefined) s.settings.lastBackup = null;
+  return s;
+}
+/* v4 -> v5: intensification weeks gained two lead-in ramp sets (per the book)
+   for Classic (all waves) and Inverted (5s/3s waves). Shift setNo on existing
+   main-set log entries in the current cycle so previously logged working sets
+   stay aligned with the working-set rows; the new ramp rows read as unlogged.
+   Past cycles are left untouched — their numbering was correct when logged. */
+function migrateV4(s){
+  s.version = 5;
+  const style = s.cycle && s.cycle.style;
+  if(style === 'classic' || style === 'inverted'){
+    (s.log || []).forEach(e => {
+      if(e.type === 'main' && e.weekInWave === 2 &&
+         (style === 'classic' || e.wave === '5s' || e.wave === '3s'))
+        e.setNo += 2;
+    });
+  }
   return s;
 }
 /* v3 -> v4: plate inventory becomes an editable library; test-set log appears;
@@ -576,7 +594,11 @@ function updateSheetPlates(){
      Progression: +increment per rep beyond the AMRAP standard.
    Intensified (Julie's trainer): percentages of e1RM directly.
      Progression: new e1RM recomputed from the AMRAP via NASM rep-max table.
-   Set schemes per the published method; the trainer's sheet keeps them. */
+   Set schemes per the published method; the trainer's sheet keeps them.
+   Book fidelity (2026-08-01): last set of accumulation = 2–3 RIR, of
+   intensification = 1–2 RIR; intensification lead-in ramp sets included
+   for Classic (all waves) and Inverted (5s/3s only — Chad's Inverted
+   article prescribes its 10×3/8×3 weeks without lead-ins). */
 const WAVES = ['10s','8s','5s','3s'];
 const WAVE_STANDARD = {'10s':10, '8s':8, '5s':5, '3s':3};
 const WEEK_NAMES = {1:'Accumulation', 2:'Intensification', 3:'Realization', 4:'Deload'};
@@ -598,7 +620,7 @@ const STYLES = {
 
 function sets(n, r, p, opts){
   const arr = Array.from({length:n}, () => ({r, p}));
-  if(opts && opts.rirLast && n > 0) arr[n-1] = {r, p, rir:true};
+  if(opts && opts.rirLast && n > 0) arr[n-1] = {r, p, rir: opts.rirLast === true ? '1–2' : opts.rirLast};
   return arr;
 }
 const A = 'AMRAP';
@@ -606,7 +628,7 @@ const DELOAD_BOOK = [{r:5,p:.40,note:'Deload'},{r:5,p:.50,note:'Deload'},{r:5,p:
 const DELOAD_INT  = sets(3,5,.60).map(s => ({...s, note:'Deload'}));
 
 const RAMP = {
-  '10s': [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:A,p:.75,amrap:true}],
+  '10s': [{r:5,p:.50},{r:3,p:.60},{r:1,p:.70},{r:A,p:.75,amrap:true}],
   '8s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:A,p:.80,amrap:true}],
   '5s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:1,p:.80},{r:A,p:.85,amrap:true}],
   '3s':  [{r:5,p:.50},{r:3,p:.60},{r:2,p:.70},{r:1,p:.75},{r:1,p:.80},{r:1,p:.85},{r:A,p:.90,amrap:true}],
@@ -617,25 +639,34 @@ const RAMP_INT = {
   '5s':  [{r:5,p:.50},{r:3,p:.65},{r:2,p:.725},{r:1,p:.775},{r:1,p:.825},{r:A,p:.875,amrap:true}],
   '3s':  [{r:5,p:.50},{r:3,p:.65},{r:2,p:.725},{r:1,p:.775},{r:1,p:.825},{r:1,p:.875},{r:A,p:.935,amrap:true}],
 };
-const rl = {rirLast:true};
+const rlA = {rirLast:'2–3'};   /* accumulation plus set — book: leave 2–3 in the tank */
+const rlI = {rirLast:'1–2'};   /* intensification plus set — book: end 1–2 shy of failure */
+/* Intensification lead-in ramp sets, per the book (JM 2.0). Classic: all waves.
+   Inverted: 5s/3s only — Chad's published Inverted 10×3/8×3 weeks have no lead-ins. */
+const LEADIN = {
+  '10s': [{r:5,p:.55,note:'Ramp'},{r:5,p:.625,note:'Ramp'}],
+  '8s':  [{r:3,p:.60,note:'Ramp'},{r:3,p:.675,note:'Ramp'}],
+  '5s':  [{r:2,p:.65,note:'Ramp'},{r:2,p:.725,note:'Ramp'}],
+  '3s':  [{r:1,p:.70,note:'Ramp'},{r:1,p:.775,note:'Ramp'}],
+};
 const TEMPLATES = {
   classic: {
-    '10s': {1:sets(5,10,.60,rl), 2:sets(3,10,.675,rl), 3:RAMP['10s'], 4:DELOAD_BOOK},
-    '8s':  {1:sets(5,8,.65,rl),  2:sets(3,8,.725,rl),  3:RAMP['8s'],  4:DELOAD_BOOK},
-    '5s':  {1:sets(6,5,.70,rl),  2:sets(4,5,.775,rl),  3:RAMP['5s'],  4:DELOAD_BOOK},
-    '3s':  {1:sets(7,3,.75,rl),  2:sets(5,3,.825,rl),  3:RAMP['3s'],  4:DELOAD_BOOK},
+    '10s': {1:sets(5,10,.60,rlA), 2:[...LEADIN['10s'], ...sets(3,10,.675,rlI)], 3:RAMP['10s'], 4:DELOAD_BOOK},
+    '8s':  {1:sets(5,8,.65,rlA),  2:[...LEADIN['8s'],  ...sets(3,8,.725,rlI)],  3:RAMP['8s'],  4:DELOAD_BOOK},
+    '5s':  {1:sets(6,5,.70,rlA),  2:[...LEADIN['5s'],  ...sets(4,5,.775,rlI)],  3:RAMP['5s'],  4:DELOAD_BOOK},
+    '3s':  {1:sets(7,3,.75,rlA),  2:[...LEADIN['3s'],  ...sets(5,3,.825,rlI)],  3:RAMP['3s'],  4:DELOAD_BOOK},
   },
   inverted: {
-    '10s': {1:sets(10,5,.60,rl), 2:sets(10,3,.675,rl), 3:RAMP['10s'], 4:DELOAD_BOOK},
-    '8s':  {1:sets(8,5,.65,rl),  2:sets(8,3,.725,rl),  3:RAMP['8s'],  4:DELOAD_BOOK},
-    '5s':  {1:sets(6,5,.70,rl),  2:sets(4,5,.775,rl),  3:RAMP['5s'],  4:DELOAD_BOOK},
-    '3s':  {1:sets(7,3,.75,rl),  2:sets(5,3,.825,rl),  3:RAMP['3s'],  4:DELOAD_BOOK},
+    '10s': {1:sets(10,5,.60,rlA), 2:sets(10,3,.675,rlI), 3:RAMP['10s'], 4:DELOAD_BOOK},
+    '8s':  {1:sets(8,5,.65,rlA),  2:sets(8,3,.725,rlI),  3:RAMP['8s'],  4:DELOAD_BOOK},
+    '5s':  {1:sets(6,5,.70,rlA),  2:[...LEADIN['5s'], ...sets(4,5,.775,rlI)],  3:RAMP['5s'],  4:DELOAD_BOOK},
+    '3s':  {1:sets(7,3,.75,rlA),  2:[...LEADIN['3s'], ...sets(5,3,.825,rlI)],  3:RAMP['3s'],  4:DELOAD_BOOK},
   },
   intensified: {
-    '10s': {1:sets(5,10,.60,rl), 2:sets(3,10,.675,rl), 3:RAMP_INT['10s'], 4:DELOAD_INT},
-    '8s':  {1:sets(5,8,.65,rl),  2:sets(3,8,.725,rl),  3:RAMP_INT['8s'],  4:DELOAD_INT},
-    '5s':  {1:sets(6,5,.725,rl), 2:sets(4,5,.80,rl),   3:RAMP_INT['5s'],  4:DELOAD_INT},
-    '3s':  {1:sets(7,3,.775,rl), 2:sets(5,3,.85,rl),   3:RAMP_INT['3s'],  4:DELOAD_INT},
+    '10s': {1:sets(5,10,.60,rlA), 2:sets(3,10,.675,rlI), 3:RAMP_INT['10s'], 4:DELOAD_INT},
+    '8s':  {1:sets(5,8,.65,rlA),  2:sets(3,8,.725,rlI),  3:RAMP_INT['8s'],  4:DELOAD_INT},
+    '5s':  {1:sets(6,5,.725,rlA), 2:sets(4,5,.80,rlI),   3:RAMP_INT['5s'],  4:DELOAD_INT},
+    '3s':  {1:sets(7,3,.775,rlA), 2:sets(5,3,.85,rlI),   3:RAMP_INT['3s'],  4:DELOAD_INT},
   },
 };
 
@@ -683,8 +714,8 @@ function plannedSets(lift, wave, weekInWave){
     const raw = s.p * base;
     return {
       setNo: i + 1, reps: s.r, pct: s.p,
-      amrap: !!s.amrap, rir: !!s.rir,
-      note: s.note || (s.amrap ? 'AMRAP' : (s.rir ? 'Beat it if you can, leave 1–2 in reserve.' : '')),
+      amrap: !!s.amrap, rir: s.rir || false,
+      note: s.note || (s.amrap ? 'AMRAP' : (s.rir ? 'Beat it if you can, leave ' + s.rir + ' in reserve.' : '')),
       loadLb: raw,
       disp: roundLoad(toUnit(raw), roundFor(lift)),
     };
@@ -881,7 +912,7 @@ function defaultLibrary(){
 }
 function defaultState(){
   return {
-    version: 4,
+    version: 5,
     settings: {units:'lb', autoRest:true, timerSound:true, rest:{...REST_DEFAULTS}, barPrefs:{}, lastBackup:null},
     library: defaultLibrary(),
     cycle: null,
@@ -1009,7 +1040,7 @@ function renderToday(){
       html += `<div class="set-row ${isDone?'done':''} ${s.amrap?'amrap-row':''}">
         <div class="set-num">${isDone ? '✓' : s.setNo}</div>
         <div class="set-main">
-          <div class="set-rx">${rx} ${s.amrap ? '<span class="pill amrap">AMRAP</span>' : (s.rir ? '<span class="pill gray">RIR 1–2</span>' : '')}</div>
+          <div class="set-rx">${rx} ${s.amrap ? '<span class="pill amrap">AMRAP</span>' : (s.rir ? '<span class="pill gray">RIR ' + s.rir + '</span>' : '')}</div>
           ${isDone
             ? `<div class="set-actual">Did ${fmtW(entry.weight)} × ${entry.reps}${entry.rpe ? ' @ RPE ' + entry.rpe : ''}</div>`
             : `${sub ? `<div class="set-sub">${sub}</div>` : ''}<div class="plate-sub">${plateLine(liftId, fromUnit(s.disp))}</div>`}
@@ -1081,7 +1112,7 @@ function openLogSheet(sessionKey, liftId, setNo){
 
   openSheet(`
     <h2>${esc(lift.name)} — Set ${setNo}${plan.amrap ? ' · AMRAP' : ''}</h2>
-    <div class="sheet-sub">Planned: ${fmtNum(plan.disp)} ${unit()} × ${plan.amrap ? 'as many as possible' : plan.reps + (plan.rir ? '+ (leave 1–2 in reserve)' : '')} (${Math.round(plan.pct*1000)/10}%)</div>
+    <div class="sheet-sub">Planned: ${fmtNum(plan.disp)} ${unit()} × ${plan.amrap ? 'as many as possible' : plan.reps + (plan.rir ? '+ (leave ' + plan.rir + ' in reserve)' : '')} (${Math.round(plan.pct*1000)/10}%)</div>
     <div class="plate-sub" id="sheetPlates" style="margin:-8px 0 12px"></div>
     <div class="field"><label>Weight (${unit()})</label>
       <div class="stepper">
@@ -1308,11 +1339,13 @@ function weekSummary(wave, weekInWave){
     const am = t.find(s => s.amrap);
     return 'ramp → AMRAP @ ' + Math.round(am.p*1000)/10 + '%';
   }
-  const pcts = [...new Set(t.map(s => Math.round(s.p*1000)/10))];
+  const work = t.filter(s => s.note !== 'Ramp');
+  const nRamp = t.length - work.length;
+  const pcts = [...new Set(work.map(s => Math.round(s.p*1000)/10))];
   const groups = {};
-  t.forEach(s => { groups[s.r] = (groups[s.r]||0) + 1; });
+  work.forEach(s => { groups[s.r] = (groups[s.r]||0) + 1; });
   const desc = Object.entries(groups).map(([r,n]) => n + '×' + r).join(', ');
-  return desc + ' @ ' + pcts.join('–') + '%' + (t.some(s=>s.rir) ? ' · last set RIR' : '');
+  return (nRamp ? 'ramp + ' : '') + desc + ' @ ' + pcts.join('–') + '%' + (work.some(s=>s.rir) ? ' · last set RIR' : '');
 }
 
 /* ============================================================
